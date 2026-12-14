@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>CD購入特典 抽選くじ</title>
+<style>
+:root{
+  --bg1:#ffe3f1; --bg2:#e6e9ff; --ink:#3a2a4a; --pink:#ff5fa8; --purple:#9b6bff; --mint:#5fd8c4;
+  --card:#ffffffcc;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{
+  font-family:"Hiragino Maru Gothic ProN","Rounded Mplus 1c","Hiragino Sans","Noto Sans JP",sans-serif;
+  color:var(--ink);
+  background:linear-gradient(160deg,var(--bg1),var(--bg2));
+  background-attachment:fixed; overflow-x:hidden;
+}
+body::before{ /* ドット柄 */
+  content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;
+  background-image:radial-gradient(#fff 2px,transparent 2.5px);background-size:22px 22px;
+}
+header{position:relative;text-align:center;padding:18px 12px 6px}
+header h1{margin:0;font-size:clamp(22px,6vw,34px);letter-spacing:.08em;
+  background:linear-gradient(90deg,var(--pink),var(--purple));-webkit-background-clip:text;background-clip:text;color:transparent}
+header p{margin:4px 0 0;font-size:13px;opacity:.7}
+nav{display:flex;justify-content:center;gap:6px;margin:10px auto 0;position:relative}
+nav button{border:0;padding:8px 16px;border-radius:999px;background:#fff8;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+nav button.on{background:var(--ink);color:#fff}
+main{position:relative;max-width:720px;margin:0 auto;padding:14px}
+.panel{background:var(--card);backdrop-filter:blur(6px);border-radius:24px;padding:18px;box-shadow:0 8px 30px #9b6bff22}
+.hidden{display:none!important}
+
+/* 抽選画面 */
+.counter{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 14px}
+.counter button{width:52px;height:52px;border-radius:50%;border:0;font-size:28px;background:#fff;color:var(--pink);box-shadow:0 3px 0 #f3c3dc;cursor:pointer}
+.counter .num{font-size:44px;font-weight:800;min-width:70px;text-align:center}
+.counter small{display:block;font-size:12px;font-weight:400;opacity:.6}
+.big{display:block;width:100%;border:0;border-radius:20px;padding:18px;font:inherit;font-size:22px;font-weight:800;letter-spacing:.1em;color:#fff;cursor:pointer;
+  background:linear-gradient(90deg,var(--pink),var(--purple));box-shadow:0 6px 0 #7a4fd0;transition:transform .08s}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 #7a4fd0}
+.big:disabled{opacity:.4;cursor:default}
+.remain{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.remain div{background:#fff;border-radius:14px;padding:8px 10px;font-size:13px;display:flex;justify-content:space-between;align-items:center;border-left:6px solid var(--c)}
+.remain b{font-size:18px}
+.total{text-align:center;font-size:13px;opacity:.7;margin-top:10px}
+
+/* くじ表示（空＋結晶＋カード） */
+#stage{position:fixed;inset:0;z-index:50;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;
+  background:
+    radial-gradient(ellipse 60% 40% at 30% 18%,#ffffffcc,transparent 70%),
+    radial-gradient(ellipse 50% 30% at 80% 30%,#ffffff88,transparent 70%),
+    linear-gradient(180deg,#6fb4ff 0%,#a9d4ff 45%,#dfeeff 70%,#1d2b44 100%)}
+#stage .sun{position:absolute;left:28%;top:8%;width:42vmin;height:42vmin;border-radius:50%;
+  background:radial-gradient(circle,#fff 0,#fff8 18%,transparent 60%);animation:sun 6s ease-in-out infinite}
+@keyframes sun{50%{transform:scale(1.15);opacity:.8}}
+.orb{position:absolute;left:50%;top:50%;width:min(92vmin,760px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle,#ffffff 0,#f3f8ff 55%,#d7e6fb 68%,#ffffffcc 70%,#ffffff55 72%,transparent 74%)}
+#shards{position:absolute;inset:0}
+.shard{position:absolute;left:50%;top:50%;width:var(--w);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--w)/-2);
+  background:linear-gradient(var(--g),var(--s1),var(--s2));clip-path:var(--clip);opacity:0;
+  transform:rotate(var(--r0)) scale(.2);transition:transform .75s cubic-bezier(.15,1.3,.4,1),opacity .2s}
+.orb.burst .shard{opacity:1;transform:rotate(var(--a)) translateY(var(--d)) rotate(var(--r1)) scale(1)}
+.gem{position:absolute;left:50%;top:50%;width:46%;aspect-ratio:1;transform:translate(-50%,-50%);
+  clip-path:polygon(50% 0,85% 18%,100% 55%,72% 100%,28% 100%,0 55%,15% 18%);
+  background:conic-gradient(from 30deg,var(--s1),#fff,var(--s2),var(--s1),#bfe0ff,var(--s2),var(--s1));
+  animation:gem 2.2s ease-in-out infinite;transition:opacity .15s}
+.gem::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,#fffc 48%,transparent 60%);
+  background-size:300% 100%;animation:shine 2.2s linear infinite}
+@keyframes gem{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-52%) scale(1.04)}}
+@keyframes shine{from{background-position:150% 0}to{background-position:-150% 0}}
+.orb.shake .gem{animation:gshake .12s linear infinite}
+@keyframes gshake{0%{transform:translate(-50%,-50%) rotate(-3deg)}50%{transform:translate(-48%,-50%) rotate(3deg)}100%{transform:translate(-52%,-50%) rotate(-3deg)}}
+.orb.burst .gem{opacity:0}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.on{animation:flash .6s ease-out}
+@keyframes flash{0%{opacity:1}100%{opacity:0}}
+.card{position:absolute;left:50%;top:50%;width:52%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(-150deg) scale(0);
+  background-color:var(--c);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -1.2 0.8'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(circle at 30% 30%,#ffffff22,transparent 60%),linear-gradient(135deg,#0000,#0003);
+  box-shadow:0 10px 30px #0004;transition:transform .8s cubic-bezier(.2,1.4,.4,1)}
+.orb.burst .card{transform:translate(-50%,-50%) rotate(28deg) scale(1)}
+.card .ctext{position:absolute;left:50%;top:50%;width:128%;transform:translate(-50%,-50%) rotate(45deg);text-align:center;
+  font-weight:800;font-size:clamp(13px,2.6vmin,24px);line-height:1.35;color:#111;text-shadow:0 0 4px #fff8}
+.card.rainbow{background-color:#ffd34d;animation:rb 1.5s linear infinite}
+@keyframes rb{to{filter:hue-rotate(360deg)}}
+.left{position:absolute;left:50%;top:5%;transform:translateX(-30%) rotate(18deg);font-size:clamp(34px,8vmin,80px);font-weight:900;letter-spacing:.05em;
+  color:#fff;-webkit-text-stroke:2px #9aa7b8;paint-order:stroke;text-shadow:0 3px 0 #8894a6,0 6px 12px #0003;white-space:nowrap}
+.banner{position:absolute;left:-4%;bottom:10%;width:min(78vw,820px);height:min(20vmin,190px);transform:rotate(22deg) translateX(-120%);
+  border-radius:50%;background:radial-gradient(ellipse at 50% 35%,#7fd3ff,#1b9be0 60%,#0a6fb4);box-shadow:0 8px 20px #0005, inset 0 4px 0 #ffffff66;
+  display:flex;align-items:center;justify-content:center;transition:transform .5s cubic-bezier(.2,1.3,.4,1) .45s}
+.banner.on{transform:rotate(22deg) translateX(0)}
+.banner b{font-size:min(14vmin,130px);font-weight:900;color:#fff;-webkit-text-stroke:4px #333;paint-order:stroke;letter-spacing:.06em;
+  transform:translateY(-4%);text-shadow:0 5px 0 #3338}
+.tapicon{position:absolute;right:9%;bottom:-2%;width:min(13vmin,110px);aspect-ratio:1;animation:tap 1s ease-in-out infinite}
+.tapicon svg{width:100%;height:100%}
+@keyframes tap{50%{transform:translate(-4px,-4px) scale(1.06)}}
+.hint{position:absolute;left:0;right:0;bottom:7%;text-align:center;font-size:clamp(20px,4.5vmin,40px);font-weight:900;color:#fff;
+  -webkit-text-stroke:2px #1b6fb4;paint-order:stroke;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.35}}
+.skip{position:absolute;right:14px;top:14px;border:0;border-radius:999px;padding:8px 14px;background:#0004;color:#fff;font:inherit;font-size:13px;cursor:pointer;z-index:3}
+
+/* まとめ */
+#summary{position:fixed;inset:0;z-index:60;background:#2a1a3add;display:flex;align-items:center;justify-content:center;padding:20px}
+#summary .box{background:#fff;border-radius:24px;padding:20px;width:min(92vw,420px);max-height:85vh;overflow:auto}
+#summary h2{margin:0 0 12px;text-align:center;color:var(--pink)}
+.res{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #ddd}
+.res .r{min-width:62px;text-align:center;border-radius:10px;padding:4px 6px;color:#fff;font-weight:800;background:var(--c)}
+
+/* 設定 */
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:700;text-align:left;padding:6px 4px;font-size:12px;opacity:.7}
+td{padding:4px}
+td input{width:100%;font:inherit;padding:8px;border:1px solid #e3d6ef;border-radius:10px;background:#fff}
+td input[type=color]{padding:2px;height:38px;width:44px}
+td input[type=number]{width:72px}
+.del{border:0;background:#ffe0ea;color:#d0306a;border-radius:10px;padding:8px 10px;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.btn{border:0;border-radius:12px;padding:10px 14px;font:inherit;font-size:14px;cursor:pointer;background:#fff;box-shadow:0 2px 0 #e3d6ef}
+.btn.pri{background:var(--purple);color:#fff;box-shadow:0 2px 0 #6d47c4}
+.btn.warn{background:#ff6b8b;color:#fff;box-shadow:0 2px 0 #c84563}
+label.chk{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:12px}
+h3{margin:18px 0 6px;font-size:15px}
+.note{font-size:12px;opacity:.65;line-height:1.6}
+
+/* 履歴 */
+.hist{font-size:14px}
+.hist .res{font-size:13px}
+.hist time{opacity:.5;font-size:12px;margin-left:auto}
+
+canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">CD購入特典 抽選くじ</h1>
+  <p id="subtitle">CD1枚につき1回くじが引けます</p>
+  <nav>
+    <button data-tab="draw" class="on">抽選</button>
+    <button data-tab="setup">賞品・在庫</button>
+    <button data-tab="history">履歴</button>
+  </nav>
+</header>
+
+<main>
+  <!-- 抽選 -->
+  <section id="tab-draw" class="panel">
+    <div class="counter">
+      <button id="minus">−</button>
+      <div class="num"><span id="n">1</span><small>枚（回）</small></div>
+      <button id="plus">＋</button>
+    </div>
+    <button class="big" id="go">くじを引く！</button>
+    <div class="remain" id="remain"></div>
+    <div class="total" id="total"></div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="tab-setup" class="panel hidden">
+    <h3 style="margin-top:0">イベント名</h3>
+    <table><tr><td><input id="cfgTitle"></td></tr><tr><td><input id="cfgSub"></td></tr></table>
+    <h3>賞品と在庫（箱の中のくじの本数）</h3>
+    <table>
+      <thead><tr><th>色</th><th>ランク</th><th>賞品名</th><th>残数</th><th></th></tr></thead>
+      <tbody id="prizeRows"></tbody>
+    </table>
+    <div class="row">
+      <button class="btn" id="addRow">＋ 賞品を追加</button>
+      <button class="btn pri" id="save">保存</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="cfgSound"> 効果音を鳴らす</label>
+    <label class="chk"><input type="checkbox" id="cfgAuto"> くじ1枚ずつめくる（オフで一括表示）</label>
+    <h3>リセット</h3>
+    <div class="row">
+      <button class="btn warn" id="resetAll">初期設定に戻す（履歴も消去）</button>
+      <button class="btn" id="clearHist">履歴だけ消去</button>
+    </div>
+    <p class="note">
+      ・くじは「箱の中から1本ずつ抜く」方式です。引かれた賞品は残数が1減り、残数0の賞品は出なくなります。<br>
+      ・確率は残数に比例します（例：A賞2本・ハズレ98本なら A賞 2%）。<br>
+      ・設定と在庫・履歴はこの端末のブラウザに保存されます。
+    </p>
+  </section>
+
+  <!-- 履歴 -->
+  <section id="tab-history" class="panel hidden">
+    <div class="hist" id="hist"></div>
+  </section>
+</main>
+
+<!-- くじステージ -->
+<div id="stage" class="hidden">
+  <div class="sun"></div>
+  <div class="orb" id="orb">
+    <div id="shards"></div>
+    <div class="gem"></div>
+    <div class="card" id="card"><div class="ctext" id="ctext"></div></div>
+  </div>
+  <div class="left" id="left"></div>
+  <div class="hint" id="hint">タップしてね！</div>
+  <div class="banner" id="banner"><b>でました！</b>
+    <div class="tapicon"><svg viewBox="0 0 100 100"><text x="50" y="22" text-anchor="middle" font-size="24" font-weight="900" fill="#e8202a" stroke="#fff" stroke-width="3" paint-order="stroke" font-style="italic">Tap!</text>
+      <rect x="14" y="32" width="56" height="44" rx="5" fill="#cfd6ff" stroke="#333" stroke-width="3" transform="rotate(-12 42 54)"/>
+      <path d="M44 56l6-8 3 7 8-3-6 8 6 6-8-1-2 8-3-8-8 2z" fill="#e8202a"/>
+      <path d="M58 60c4-6 10-6 14-3l14 9c4 3 4 8 1 11l-8 8c-3 3-9 3-12 0l-9-9" fill="#fff" stroke="#333" stroke-width="3" stroke-linejoin="round"/></svg></div>
+  </div>
+  <div class="flash" id="flash"></div>
+  <button class="skip" id="openAll">まとめて見る</button>
+</div>
+
+<div id="summary" class="hidden">
+  <div class="box">
+    <h2>抽選結果</h2>
+    <div id="sumList"></div>
+    <button class="big" style="margin-top:16px;font-size:18px" id="sumClose">とじる</button>
+  </div>
+</div>
+
+<canvas id="fx"></canvas>
+
+<script>
+const KEY = "cd-kuji-v2";
+// 演出の強さはランク名で決める（S・特=3, A=2, B=1, その他=0）
+const tierOf = rank => /^[S特]/.test(rank) ? 3 : /^A/.test(rank) ? 2 : /^B/.test(rank) ? 1 : 0;
+const DEFAULT = {
+  title: "CD購入特典 抽選くじ",
+  sub: "CD1枚につき1回くじが引けます",
+  sound: true, oneByOne: true,
+  prizes: [
+    {rank:"S賞", name:"一門の集合チェキ", stock:1, color:"#ffc400"},
+    {rank:"A賞", name:"特服4人組", stock:1, color:"#ff6fae"},
+    {rank:"A賞", name:"メシハラ部チェキ", stock:1, color:"#ff6fae"},
+    {rank:"A賞", name:"初代一門", stock:1, color:"#ff6fae"},
+    {rank:"B賞", name:"松本さんとのすけさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"松本さんとあきとさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"もちさんとそなさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"ゆきるーとあきとさん 初代不正組", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"しゅうとさんとのすけさん DD組", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"ボスと恩田さん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"ボスの単体", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"とも77の単体(ハズレ)", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"かなぶーとこでやんさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"かなぶーとしゅんいちさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"たいがさんとあつやさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"あつやさんとそなさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"たいらさんとよねさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"たいらさんととも77", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"よねさんとかなぶー", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"しゅんいちさんとてるくん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"松本さんとゆうきルー", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"ルーとたいらさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"のすけさんとしょうたさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"しょうたさんととも77", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"たいがさんとあきとさん", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"こでやんさんとはたにき", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"あつやさんとかなぶー", stock:1, color:"#5fe01c"},
+    {rank:"B賞", name:"ボスとしゅんいちさん", stock:1, color:"#5fe01c"},
+  ],
+  history: []
+};
+let S = load();
+function load(){
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.prizes) return s; }catch(e){}
+  return structuredClone(DEFAULT);
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ---------- タブ ---------- */
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  ["draw","setup","history"].forEach(t => $("tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
+  if(b.dataset.tab === "setup") renderSetup();
+  if(b.dataset.tab === "history") renderHist();
+});
+
+/* ---------- 抽選画面 ---------- */
+let n = 1;
+const totalStock = () => S.prizes.reduce((a,p) => a + Math.max(0,p.stock|0), 0);
+function renderDraw(){
+  $("title").textContent = S.title; $("subtitle").textContent = S.sub; document.title = S.title;
+  const t = totalStock();
+  if(n > t) n = Math.max(1, t);
+  $("n").textContent = n;
+  $("remain").innerHTML = S.prizes.map(p =>
+    `<div style="--c:${esc(p.color)}"><span><b style="color:${esc(p.color)}">${esc(p.rank)}</b> ${esc(p.name)}</span><b>${p.stock}</b></div>`).join("");
+  $("total").textContent = t ? `箱の中のくじ：残り ${t} 本` : "くじがなくなりました（設定から補充してください）";
+  $("go").disabled = t === 0;
+}
+$("minus").onclick = () => { n = Math.max(1, n-1); renderDraw(); };
+$("plus").onclick  = () => { n = Math.min(Math.max(1,totalStock()), n+1, 99); renderDraw(); };
+
+function drawOne(){
+  S.prizes.forEach(p => p.tier = tierOf(p.rank));
+  const t = totalStock(); if(!t) return null;
+  let r = Math.floor(Math.random() * t);
+  for(const p of S.prizes){ const s = Math.max(0,p.stock|0); if(r < s){ p.stock--; return {...p}; } r -= s; }
+  return null;
+}
+
+let queue = [], idx = 0, results = [], phase = "ready";
+const SHARD_COLORS = {0:["#1e5bff","#0b2fb8"],1:["#1e5bff","#0b2fb8"],2:["#ff3d8b","#b3105a"],3:["#ffc400","#d07a00"]};
+function buildShards(tier){
+  const [a,b] = SHARD_COLORS[tier] || SHARD_COLORS[0];
+  const clips = ["polygon(50% 0,100% 100%,0 80%)","polygon(0 0,100% 30%,40% 100%)","polygon(20% 0,100% 50%,0 100%)","polygon(50% 0,100% 60%,60% 100%,0 70%)"];
+  let h = "";
+  for(let i=0;i<34;i++){
+    const ang = i*(360/34) + (Math.random()*10-5);
+    const w = 10 + Math.random()*18, hh = 14 + Math.random()*26, R = $("orb").offsetWidth;
+    h += `<div class="shard" style="--w:${w}%;--h:${hh}%;--a:${ang}deg;--d:-${Math.round(R*(.22+Math.random()*.2))}px;--r0:${Math.random()*360}deg;--r1:${Math.random()*80-40}deg;--g:${Math.random()*360}deg;--s1:${i%3?a:"#bfe0ff"};--s2:${b};--clip:${clips[i%4]};transition-delay:${Math.random()*.08}s"></div>`;
+  }
+  $("shards").innerHTML = h;
+}
+$("go").onclick = () => {
+  ensureAudio();
+  results = [];
+  for(let i=0;i<n;i++){ const r = drawOne(); if(!r) break; results.push(r); }
+  if(!results.length) return;
+  const batch = {at: Date.now(), items: results.map(r => ({rank:r.rank,name:r.name,color:r.color}))};
+  S.history.unshift(batch); save(); renderDraw();
+  if(!S.oneByOne){ showSummary(); fxFor(Math.max(...results.map(r=>r.tier||0))); return; }
+  queue = results; idx = 0; showTicket();
+  $("stage").classList.remove("hidden");
+};
+
+function showTicket(){
+  phase = "ready";
+  const r = queue[idx], tier = r.tier||0;
+  $("shards").innerHTML = "";
+  const orb = $("orb"); orb.classList.remove("burst","shake");
+  orb.style.setProperty("--s1", (SHARD_COLORS[tier]||SHARD_COLORS[0])[0]);
+  orb.style.setProperty("--s2", (SHARD_COLORS[tier]||SHARD_COLORS[0])[1]);
+  const card = $("card"); card.style.setProperty("--c", r.color); card.classList.toggle("rainbow", tier >= 3);
+  $("ctext").textContent = `${r.rank}:${r.name}`;
+  $("banner").classList.remove("on");
+  $("hint").style.display = "";
+  $("left").textContent = `あと${queue.length - idx}回`;
+  $("openAll").style.display = queue.length - idx > 1 ? "" : "none";
+}
+function reveal(){
+  phase = "busy";
+  const r = queue[idx], tier = r.tier||0, orb = $("orb");
+  $("hint").style.display = "none";
+  const delay = tier >= 2 ? 1100 : tier === 1 ? 600 : 250;
+  buildShards(tier); orb.classList.add("shake"); beep("drum", delay);
+  setTimeout(() => {
+    orb.classList.remove("shake"); orb.classList.add("burst");
+    const f = $("flash"); f.classList.remove("on"); void f.offsetWidth; f.classList.add("on");
+    beep(tier >= 2 ? "fanfare" : "pop");
+    fxFor(tier);
+    $("left").textContent = `あと${queue.length - idx - 1}回`;
+    $("banner").classList.add("on");
+    setTimeout(() => phase = "shown", 700);
+  }, delay);
+}
+$("stage").onclick = e => {
+  if(e.target.id === "openAll") return;
+  if(phase === "ready") return reveal();
+  if(phase !== "shown") return;
+  idx++;
+  if(idx >= queue.length){ $("stage").classList.add("hidden"); if(queue.length > 1) showSummary(); return; }
+  showTicket();
+};
+$("openAll").onclick = () => { $("stage").classList.add("hidden"); showSummary(); fxFor(Math.max(...queue.slice(idx).map(r=>r.tier||0))); };
+
+function showSummary(){
+  $("sumList").innerHTML = results.map((r,i) =>
+    `<div class="res" style="--c:${esc(r.color)}"><span class="r">${esc(r.rank)}</span><span>${esc(r.name)}</span></div>`).join("");
+  $("summary").classList.remove("hidden");
+}
+$("sumClose").onclick = () => $("summary").classList.add("hidden");
+
+/* ---------- 設定 ---------- */
+function renderSetup(){
+  $("cfgTitle").value = S.title; $("cfgSub").value = S.sub;
+  $("cfgSound").checked = S.sound; $("cfgAuto").checked = S.oneByOne;
+  $("prizeRows").innerHTML = S.prizes.map((p,i) => `
+    <tr data-i="${i}">
+      <td><input type="color" value="${esc(p.color)}" data-k="color"></td>
+      <td><input value="${esc(p.rank)}" data-k="rank" style="width:70px"></td>
+      <td><input value="${esc(p.name)}" data-k="name"></td>
+      <td><input type="number" min="0" value="${p.stock}" data-k="stock"></td>
+      <td><button class="del" data-del="${i}">✕</button></td>
+    </tr>`).join("");
+}
+function readSetup(){
+  S.title = $("cfgTitle").value || DEFAULT.title; S.sub = $("cfgSub").value;
+  S.sound = $("cfgSound").checked; S.oneByOne = $("cfgAuto").checked;
+  const rows = [...$("prizeRows").querySelectorAll("tr")];
+  S.prizes = rows.map((tr,i) => {
+    const g = k => tr.querySelector(`[data-k=${k}]`).value;
+    return {rank:g("rank"), name:g("name"), stock:Math.max(0,parseInt(g("stock"))||0), color:g("color"), tier:0};
+  });
+  // 演出の強さ：上から順に（最大3段階、下位2つは通常）
+  const len = S.prizes.length;
+  S.prizes.forEach(p => p.tier = tierOf(p.rank));
+}
+$("prizeRows").onclick = e => {
+  const d = e.target.dataset.del; if(d === undefined) return;
+  readSetup(); S.prizes.splice(+d,1); renderSetup();
+};
+$("addRow").onclick = () => { readSetup(); S.prizes.push({rank:"賞", name:"新しい賞品", stock:1, color:"#5fe01c", tier:0}); renderSetup(); };
+$("save").onclick = () => { readSetup(); save(); renderDraw(); toast("保存しました"); };
+$("resetAll").onclick = () => { if(confirm("賞品・在庫・履歴をすべて初期状態に戻します。よろしいですか？")){ S = structuredClone(DEFAULT); save(); renderSetup(); renderDraw(); } };
+$("clearHist").onclick = () => { if(confirm("履歴を消去しますか？")){ S.history = []; save(); toast("履歴を消去しました"); } };
+
+/* ---------- 履歴 ---------- */
+function renderHist(){
+  if(!S.history.length){ $("hist").innerHTML = "<p class='note' style='text-align:center'>まだ抽選履歴がありません</p>"; return; }
+  const cnt = {};
+  S.history.forEach(b => b.items.forEach(it => cnt[it.rank] = (cnt[it.rank]||0)+1));
+  const tally = Object.entries(cnt).map(([k,v]) => `${esc(k)}: ${v}`).join("　");
+  $("hist").innerHTML = `<p class="note">合計 ${S.history.length} 組 / ${S.history.reduce((a,b)=>a+b.items.length,0)} 回　${tally}</p>` +
+    S.history.map(b => {
+      const d = new Date(b.at), t = `${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`;
+      return `<div class="res" style="flex-wrap:wrap">${b.items.map(it =>
+        `<span class="r" style="--c:${esc(it.color)}" title="${esc(it.name)}">${esc(it.rank)}</span>`).join("")}<time>${t}</time></div>`;
+    }).join("");
+}
+
+/* ---------- 演出 ---------- */
+function toast(msg){
+  const el = document.createElement("div");
+  el.textContent = msg;
+  el.style.cssText = "position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#3a2a4a;color:#fff;padding:10px 18px;border-radius:999px;z-index:99;font-size:14px";
+  document.body.append(el); setTimeout(() => el.remove(), 1500);
+}
+const cv = $("fx"), cx = cv.getContext("2d"); let parts = [], raf = 0;
+function resize(){ cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; cx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
+addEventListener("resize", resize); resize();
+function fxFor(tier){
+  const count = [25,60,140,260][tier] || 25;
+  const cols = ["#ff5fa8","#9b6bff","#5fd8c4","#ffd34d","#ffffff","#3fb8ff"];
+  for(let i=0;i<count;i++){
+    const fromTop = tier >= 2 && i % 2;
+    parts.push({
+      x: fromTop ? Math.random()*innerWidth : innerWidth/2,
+      y: fromTop ? -20 : innerHeight/2,
+      vx: fromTop ? (Math.random()-.5)*2 : (Math.random()-.5)*14,
+      vy: fromTop ? Math.random()*3+2 : -Math.random()*14-3,
+      r: Math.random()*6+4, a: Math.random()*6, va:(Math.random()-.5)*.3,
+      c: cols[i % cols.length], life: 220, star: tier >= 3 && i % 3 === 0
+    });
+  }
+  if(!raf) loop();
+}
+function loop(){
+  cx.clearRect(0,0,innerWidth,innerHeight);
+  parts = parts.filter(p => p.life-- > 0 && p.y < innerHeight + 40);
+  for(const p of parts){
+    p.vy += .25; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += p.va;
+    cx.save(); cx.translate(p.x,p.y); cx.rotate(p.a); cx.fillStyle = p.c;
+    if(p.star){ cx.beginPath(); for(let k=0;k<10;k++){ const rr = k%2 ? p.r*.45 : p.r*1.2, t = k*Math.PI/5; cx.lineTo(Math.cos(t)*rr, Math.sin(t)*rr);} cx.fill(); }
+    else cx.fillRect(-p.r/2,-p.r/4,p.r,p.r/2);
+    cx.restore();
+  }
+  raf = parts.length ? requestAnimationFrame(loop) : 0;
+  if(!raf) cx.clearRect(0,0,innerWidth,innerHeight);
+}
+
+/* ---------- 効果音（WebAudio） ---------- */
+let AC = null;
+function ensureAudio(){ if(!AC && S.sound){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } }
+function tone(f, t0, d, type="triangle", v=.18){
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = f; o.connect(g); g.connect(AC.destination);
+  g.gain.setValueAtTime(v, AC.currentTime + t0);
+  g.gain.exponentialRampToValueAtTime(.001, AC.currentTime + t0 + d);
+  o.start(AC.currentTime + t0); o.stop(AC.currentTime + t0 + d + .02);
+}
+function beep(kind, ms){
+  if(!S.sound) return; ensureAudio(); if(!AC) return;
+  if(kind === "pop"){ tone(880,0,.12); tone(1320,.08,.18); }
+  if(kind === "drum"){ const steps = Math.floor(ms/60); for(let i=0;i<steps;i++) tone(110+Math.random()*30, i*.06, .05, "square", .08); }
+  if(kind === "fanfare"){ [523,659,784,1047].forEach((f,i) => tone(f, i*.11, .25, "sawtooth", .1)); tone(1047,.44,.6,"triangle",.15); }
+}
+
+renderDraw();
+</script>
+</body>
+</html>
