@@ -146,6 +146,9 @@ h3{margin:18px 0 6px;font-size:15px}
 .bulk{margin:10px 0}
 .bulk summary{cursor:pointer;font-size:14px}
 .bulk textarea{width:100%;font:inherit;padding:8px;border:1px solid #e3d6ef;border-radius:10px;margin-top:6px}
+.codes td{font-size:13px;padding:4px 6px;border-bottom:1px dashed #e3d6ef}
+.codes td.cd{font-family:ui-monospace,Menlo,monospace;font-weight:700;letter-spacing:.1em}
+.codes tr.used{opacity:.45}
 .conn{font-size:11px;margin-top:4px;opacity:.6}
 .conn.err{color:#d0306a;opacity:1;font-weight:700}
 canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
@@ -172,6 +175,10 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
       <button id="plus">＋</button>
     </div>
     <button class="big" id="go">くじを引く！</button>
+    <div id="codeBox" class="lockbox hidden">
+      <p id="codeMsg">お持ちの抽選コードを入力してください</p>
+      <div class="row center"><input id="codeIn" placeholder="例：AB3K7Q" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em;width:10em"><button class="btn pri" id="codeGo">確認</button></div>
+    </div>
     <div id="drawLock" class="lockbox hidden">
       <p>この端末で抽選するにはパスコードを入力してください</p>
       <div class="row center"><input type="password" id="passIn2" placeholder="パスコード" autocomplete="off"><button class="btn pri" id="passGo2">ひらく</button></div>
@@ -227,7 +234,28 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
 
       <div id="remoteAdmin">
         <h3>管理</h3>
-        <label class="chk"><input type="checkbox" id="cfgDrawLock"> 抽選にもパスコードを必要にする（公開URLから勝手に引かれないように）</label>
+        <p class="lbl" style="margin:0 0 4px">だれが抽選できるか</p>
+        <div id="modeRadios">
+          <label class="chk"><input type="radio" name="dmode" value="staff"> 会場の端末のみ（パスコードを入れた iPad などで引く）</label>
+          <label class="chk"><input type="radio" name="dmode" value="code"> 抽選コードを持っている人（CD1枚ごとにコードを配る）</label>
+          <label class="chk"><input type="radio" name="dmode" value="open"> 誰でも（URL を開けば引ける・回数制限なし）</label>
+        </div>
+        <div id="codeAdmin" class="editor">
+          <h3 style="margin-top:0">抽選コード</h3>
+          <div class="row">
+            <input type="number" id="mkCnt" min="1" max="500" value="50" style="width:5.5em"> 個
+            <input type="number" id="mkUses" min="1" max="99" value="1" style="width:4.5em"> 回ずつ引けるコードを
+            <button class="btn pri" id="mkGo">発行</button>
+          </div>
+          <div class="row">
+            <button class="btn" id="cdReload">一覧を表示</button>
+            <button class="btn" id="cdPrint">未使用コードを印刷</button>
+            <button class="btn" id="cdDelUsed">使い切ったコードを削除</button>
+            <button class="btn warn" id="cdDelAll">全コード削除</button>
+          </div>
+          <p class="note" id="cdSummary"></p>
+          <div class="scrollx" style="max-height:320px;overflow-y:auto"><table class="codes"><tbody id="cdRows"></tbody></table></div>
+        </div>
         <div class="row">
           <input type="password" id="newPass" placeholder="新しいパスコード（4文字以上）" autocomplete="new-password">
           <button class="btn" id="changePass">パスコード変更</button>
@@ -313,7 +341,7 @@ const SEED_PRIZES = [
 
 /* ---------- データ層 ----------
    D = { sets:[{id,name,title,sub,prizes:[{rank,name,color,stock,initial}]}], active, drawLock, draws:[{at,items}] } */
-let D = {sets:[], active:null, drawLock:false, draws:[]};
+let D = {sets:[], active:null, drawMode:"open", draws:[]};
 let PASS = ls.get(PASS_KEY) || "";
 let unlocked = false;
 const active = () => D.sets.find(s => s.id === D.active) || null;
@@ -329,7 +357,7 @@ const LocalStore = {
     }
     return db;
   },
-  async refresh(){ const db = this._db(); D = {sets:db.sets, active:db.active, drawLock:false, draws:(db.draws[db.active]||[])}; },
+  async refresh(){ const db = this._db(); D = {sets:db.sets, active:db.active, drawMode:"open", draws:(db.draws[db.active]||[])}; },
   async check(){ return true; },
   async draw(n){
     const db = this._db(), set = db.sets.find(s => s.id === db.active); if(!set) throw new Error("no active set");
@@ -369,20 +397,24 @@ const RemoteStore = {
     const dr = act ? await this.sb.from("kuji_draws").select("at,items").eq("set_id",act).order("at",{ascending:false}).limit(300) : {data:[]};
     if(dr.error) throw new Error(dr.error.message);
     D = {
-      active: act, drawLock: st.data?.draw_requires_pass ?? true, draws: dr.data || [],
+      active: act, drawMode: st.data?.draw_mode || (st.data?.draw_requires_pass === false ? "open" : "staff"), draws: dr.data || [],
       sets: sets.data.map(s => ({id:s.id, name:s.name, title:s.title, sub:s.sub,
         prizes: prizes.data.filter(p => p.set_id === s.id).map(p => ({rank:p.rank,name:p.name,color:p.color,stock:p.stock,initial:p.initial}))}))
     };
   },
   check(pass){ return this._rpc("kuji_check", {pass}); },
-  draw(n){ return this._rpc("kuji_draw", {n, pass:PASS||null}); },
+  draw(n, code){ const a = {n, pass:PASS||null}; if(code) a.p_code = code; return this._rpc("kuji_draw", a); },
+  codeInfo(code){ return this._rpc("kuji_code_info", {p_code:code}); },
   saveSet(set){ return this._rpc("kuji_save_set", {pass:PASS, sid:set.id||null, p_name:set.name, p_title:set.title, p_sub:set.sub, p_prizes:set.prizes}); },
   activate(id){ return this._rpc("kuji_activate", {pass:PASS, sid:id}); },
   deleteSet(id){ return this._rpc("kuji_delete_set", {pass:PASS, sid:id}); },
   refill(id){ return this._rpc("kuji_refill", {pass:PASS, sid:id}); },
   clearDraws(id){ return this._rpc("kuji_clear_draws", {pass:PASS, sid:id}); },
   changePass(np){ return this._rpc("kuji_change_pass", {pass:PASS, new_pass:np}); },
-  setDrawLock(on){ return this._rpc("kuji_set_draw_lock", {pass:PASS, on_:on}); },
+  setDrawMode(mode){ return this._rpc("kuji_set_draw_mode", {pass:PASS, mode}); },
+  makeCodes(cnt, uses){ return this._rpc("kuji_make_codes", {pass:PASS, cnt, uses}); },
+  listCodes(){ return this._rpc("kuji_list_codes", {pass:PASS}); },
+  deleteCodes(onlyUsed){ return this._rpc("kuji_delete_codes", {pass:PASS, only_used:onlyUsed}); },
   subscribe(cb){
     let t = 0; const later = () => { clearTimeout(t); t = setTimeout(cb, 250); };
     this.sb.channel("kuji")
@@ -401,6 +433,9 @@ function errMsg(e){
   if(/bad pass/.test(m)) return "パスコードが違います";
   if(/no active set/.test(m)) return "使用中のセットがありません（賞品・在庫で選んでください）";
   if(/short pass/.test(m)) return "パスコードは4文字以上にしてください";
+  if(/bad code/.test(m)) return "コードが見つかりません。入力を確かめてください";
+  if(/used code/.test(m)) return "このコードは使用済みです";
+  if(/kuji_draw|kuji_set_draw_mode|function .* does not exist|Could not find the function/i.test(m)) return "データベースの更新（supabase_update.sql）がまだ実行されていません";
   if(/Failed to fetch|NetworkError|network/i.test(m)) return "通信できませんでした。電波を確認してください";
   return "エラー：" + m;
 }
@@ -437,13 +472,34 @@ function renderDraw(){
   $("remain").innerHTML = prizesNow().map(p =>
     `<div style="--c:${esc(p.color)};${p.stock<=0?"opacity:.4":""}"><span><b style="color:${esc(p.color)}">${esc(p.rank)}</b> ${esc(p.name)}</span><b>${p.stock}</b></div>`).join("");
   $("total").textContent = !set ? "使用中のセットがありません" : t ? `箱の中のくじ：残り ${t} 本` : "くじがなくなりました（賞品・在庫から補充してください）";
-  const locked = Store.remote && D.drawLock && !unlocked;
-  $("drawLock").classList.toggle("hidden", !locked);
-  $("go").classList.toggle("hidden", locked);
+  const staffOnly = Store.remote && D.drawMode === "staff" && !unlocked;
+  const codeMode  = Store.remote && D.drawMode === "code"  && !unlocked;
+  if(codeMode && codeLeft > 0) n = Math.min(codeLeft, Math.max(1, t));
+  $("n").textContent = n;
+  $("drawLock").classList.toggle("hidden", !staffOnly);
+  $("codeBox").classList.toggle("hidden", !codeMode || codeLeft > 0);
+  $("minus").style.visibility = $("plus").style.visibility = codeMode ? "hidden" : "";
+  $("go").classList.toggle("hidden", staffOnly || (codeMode && !(codeLeft > 0)));
+  $("go").textContent = codeMode ? `コード ${curCode} で くじを引く！` : "くじを引く！";
   $("go").disabled = t === 0 || drawing;
 }
 $("minus").onclick = () => { n = Math.max(1, n-1); renderDraw(); };
 $("plus").onclick  = () => { n = Math.min(Math.max(1,totalStock()), n+1, 99); renderDraw(); };
+
+let curCode = "", codeLeft = 0;
+async function checkCode(){
+  const c = $("codeIn").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if(!c) return toast("コードを入力してください");
+  try{
+    const left = await Store.codeInfo(c);
+    if(left == null) return toast("コードが見つかりません。入力を確かめてください");
+    if(left <= 0) return toast("このコードは使用済みです");
+    curCode = c; codeLeft = left; $("codeIn").value = "";
+    toast(`${left} 回引けます！`); renderDraw();
+  }catch(e){ toast(errMsg(e)); }
+}
+$("codeGo").onclick = checkCode;
+$("codeIn").onkeydown = e => { if(e.key === "Enter") checkCode(); };
 
 async function tryUnlock(input){
   const p = input.value;
@@ -475,8 +531,10 @@ $("go").onclick = async () => {
   ensureAudio();
   drawing = true; renderDraw();
   let got;
-  try{ got = await Store.draw(n); }
-  catch(e){ drawing = false; toast(errMsg(e)); await reload(); return; }
+  const usingCode = Store.remote && D.drawMode === "code" && !unlocked;
+  try{ got = await Store.draw(n, usingCode ? curCode : null); }
+  catch(e){ drawing = false; if(usingCode){ curCode = ""; codeLeft = 0; } toast(errMsg(e)); await reload(); return; }
+  if(usingCode){ curCode = ""; codeLeft = 0; n = 1; }
   drawing = false;
   await reload();
   if(!got || !got.length) return toast("くじがありません");
@@ -540,11 +598,13 @@ function renderSetup(){
   $("lockBox").classList.toggle("hidden", !needLock);
   $("adminBox").classList.toggle("hidden", needLock);
   $("remoteAdmin").classList.toggle("hidden", !Store.remote);
-  $("cfgSound").checked = PREF.sound; $("cfgAuto").checked = PREF.oneByOne; $("cfgDrawLock").checked = D.drawLock;
+  $("cfgSound").checked = PREF.sound; $("cfgAuto").checked = PREF.oneByOne; document.querySelectorAll("[name=dmode]").forEach(x => x.checked = x.value === D.drawMode);
+  $("codeAdmin").classList.toggle("hidden", D.drawMode !== "code");
   $("modeNote").innerHTML = Store.remote
     ? "・共有モード：本数・セット・履歴はデータベースに保存され、全端末にすぐ反映されます。<br>・くじは「箱から1本ずつ抜く」方式で、確率は残りの本数に比例します。"
     : "・ローカルモード：データはこの端末のブラウザだけに保存されます（共有するには Supabase の設定が必要です）。<br>・くじは「箱から1本ずつ抜く」方式で、確率は残りの本数に比例します。";
   renderSetList();
+  if(Store.remote && unlocked && D.drawMode === "code") loadCodes();
 }
 function renderSetList(){
   if($("adminBox").classList.contains("hidden")) return;
@@ -638,7 +698,47 @@ $("save").onclick = async () => {
 };
 $("cfgSound").onchange = () => { PREF.sound = $("cfgSound").checked; savePref(); };
 $("cfgAuto").onchange = () => { PREF.oneByOne = $("cfgAuto").checked; savePref(); };
-$("cfgDrawLock").onchange = () => act(() => Store.setDrawLock($("cfgDrawLock").checked), "変更しました");
+$("modeRadios").onchange = e => {
+  const m = e.target.value, label = {staff:"会場の端末のみ", code:"抽選コードを持っている人", open:"誰でも"}[m];
+  if(m === "open" && !confirm("URL を知っている人なら誰でも、何回でも引けるようになります。よろしいですか？")){ renderSetup(); return; }
+  act(() => Store.setDrawMode(m), `抽選できる人：${label}`).then(renderSetup);
+};
+let CODES = [];
+function renderCodes(){
+  const unused = CODES.filter(c => c.uses_left > 0);
+  $("cdSummary").textContent = CODES.length ? `全 ${CODES.length} 個（未使用・残りあり ${unused.length} 個）` : "コードはまだありません";
+  $("cdRows").innerHTML = CODES.map(c => {
+    const u = c.used_at ? new Date(c.used_at) : null;
+    return `<tr class="${c.uses_left ? "" : "used"}"><td class="cd">${esc(c.code)}</td><td>残り ${c.uses_left} / ${c.uses_total} 回</td><td>${u ? `${u.getMonth()+1}/${u.getDate()} ${u.getHours()}:${String(u.getMinutes()).padStart(2,"0")} 使用` : ""}</td></tr>`;
+  }).join("");
+}
+async function loadCodes(){ try{ CODES = await Store.listCodes() || []; renderCodes(); }catch(e){ toast(errMsg(e)); } }
+$("cdReload").onclick = loadCodes;
+$("mkGo").onclick = async () => {
+  const cnt = parseInt($("mkCnt").value)||0, uses = parseInt($("mkUses").value)||0;
+  if(cnt < 1 || cnt > 500 || uses < 1 || uses > 99) return toast("個数は1〜500、回数は1〜99で指定してください");
+  try{ const made = await Store.makeCodes(cnt, uses); toast(`${made.length} 個発行しました`); await loadCodes(); }catch(e){ toast(errMsg(e)); }
+};
+$("cdDelUsed").onclick = async () => { try{ const d = await Store.deleteCodes(true); toast(`${d} 個削除しました`); await loadCodes(); }catch(e){ toast(errMsg(e)); } };
+$("cdDelAll").onclick = async () => {
+  if(!confirm("未使用のものも含めて、すべての抽選コードを削除します。配ったコードは使えなくなります。元に戻せません。")) return;
+  try{ const d = await Store.deleteCodes(false); toast(`${d} 個削除しました`); await loadCodes(); }catch(e){ toast(errMsg(e)); }
+};
+$("cdPrint").onclick = async () => {
+  const w = window.open("", "_blank"); if(!w) return toast("ポップアップを許可してください");
+  await loadCodes();
+  const list = CODES.filter(c => c.uses_left > 0), url = location.href.split("#")[0].split("?")[0], title = active()?.title || DEFAULT_TITLE;
+  w.document.write(`<!DOCTYPE html><html lang="ja"><meta charset="utf-8"><title>抽選コード</title><style>
+    body{font-family:"Hiragino Sans","Noto Sans JP",sans-serif;margin:10mm}
+    .g{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+    .c{border:1px dashed #999;padding:5mm 4mm;text-align:center;break-inside:avoid}
+    .t{font-size:10pt;font-weight:700}.k{font-family:Menlo,monospace;font-size:20pt;font-weight:800;letter-spacing:.15em;margin:2mm 0}
+    .s{font-size:7.5pt;color:#555;word-break:break-all}
+  </style><div class="g">${list.map(c => `<div class="c"><div class="t">${esc(title)}</div><div class="k">${esc(c.code)}</div>
+    <div class="s">${c.uses_total} 回引けます／${esc(url)}</div></div>`).join("")}</div>
+  <script>onload=()=>print()<\/script></html>`);
+  w.document.close();
+};
 $("changePass").onclick = async () => {
   const np = $("newPass").value;
   try{ await Store.changePass(np); PASS = np; ls.set(PASS_KEY, np); $("newPass").value = ""; toast("パスコードを変更しました（他の端末は入力し直しが必要です）"); }

@@ -1,0 +1,123 @@
+-- =====================================================================
+-- 追加アップデート：抽選モード（会場iPadのみ／誰でも／抽選コード）
+-- Supabase の「SQL Editor」に丸ごと貼り付けて Run してください。
+-- 何度実行しても大丈夫です。在庫・セット・パスコードはそのまま残ります。
+-- =====================================================================
+
+-- 抽選モード：staff = パスコードを入れた端末のみ / open = 誰でも / code = 抽選コードを持っている人
+alter table kuji_state add column if not exists draw_mode text not null default 'staff';
+do $$ begin
+  alter table kuji_state add constraint kuji_state_mode check (draw_mode in ('staff','open','code'));
+exception when duplicate_object then null; end $$;
+update kuji_state set draw_mode = 'open' where draw_mode = 'staff' and draw_requires_pass = false;
+
+-- 抽選コード（中身は誰にも直接は読ませない）
+create table if not exists kuji_codes (
+  code       text primary key,
+  uses_left  int  not null check (uses_left >= 0),
+  uses_total int  not null,
+  created_at timestamptz not null default now(),
+  used_at    timestamptz
+);
+alter table kuji_codes enable row level security;
+
+-- 抽選（モードに応じてチェック）
+drop function if exists kuji_draw(int, text);
+create or replace function kuji_draw(n int, pass text default null, p_code text default null) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  sid uuid; mode text; total int; r int; p record; i int; left_ int; c text; use_code boolean := false;
+  out jsonb := '[]'::jsonb;
+begin
+  if n is null or n < 1 or n > 99 then raise exception 'bad n'; end if;
+  select active_set, draw_mode into sid, mode from kuji_state where id = 1 for update;
+  if not _kuji_ok(pass) then
+    if mode = 'staff' then raise exception 'bad pass'; end if;
+    if mode = 'code' then
+      c := upper(regexp_replace(coalesce(p_code,''), '[^A-Za-z0-9]', '', 'g'));
+      select uses_left into left_ from kuji_codes where code = c for update;
+      if left_ is null then raise exception 'bad code'; end if;
+      if left_ = 0 then raise exception 'used code'; end if;
+      n := least(n, left_);
+      use_code := true;
+    end if;
+  end if;
+  if sid is null then raise exception 'no active set'; end if;
+  perform 1 from kuji_prizes where set_id = sid for update;
+  for i in 1..n loop
+    select coalesce(sum(stock),0) into total from kuji_prizes where set_id = sid and stock > 0;
+    exit when total = 0;
+    r := floor(random() * total)::int;
+    for p in select * from kuji_prizes where set_id = sid and stock > 0 order by idx, id loop
+      if r < p.stock then
+        update kuji_prizes set stock = stock - 1 where id = p.id;
+        out := out || jsonb_build_array(jsonb_build_object('rank', p.rank, 'name', p.name, 'color', p.color));
+        exit;
+      end if;
+      r := r - p.stock;
+    end loop;
+  end loop;
+  if jsonb_array_length(out) > 0 then
+    insert into kuji_draws(set_id, items) values (sid, out);
+    if use_code then
+      update kuji_codes set uses_left = uses_left - jsonb_array_length(out), used_at = now() where code = c;
+    end if;
+  end if;
+  return out;
+end $$;
+
+-- お客さん用：コードの残り回数を確認（null = 存在しない）
+create or replace function kuji_code_info(p_code text) returns int
+language sql security definer set search_path = public, extensions stable as $$
+  select uses_left from kuji_codes where code = upper(regexp_replace(coalesce(p_code,''), '[^A-Za-z0-9]', '', 'g'));
+$$;
+
+-- 管理：モード変更
+create or replace function kuji_set_draw_mode(pass text, mode text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  if mode not in ('staff','open','code') then raise exception 'bad mode'; end if;
+  update kuji_state set draw_mode = mode, draw_requires_pass = (mode <> 'open') where id = 1;
+end $$;
+
+-- 管理：コードをまとめて発行（紛らわしい 0/O/1/I を除いた6文字）
+create or replace function kuji_make_codes(pass text, cnt int, uses int) returns setof text
+language plpgsql security definer set search_path = public, extensions as $$
+declare alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; c text; made int := 0; k int;
+begin
+  perform _kuji_need(pass);
+  if cnt < 1 or cnt > 500 or uses < 1 or uses > 99 then raise exception 'bad count'; end if;
+  while made < cnt loop
+    c := '';
+    for k in 1..6 loop c := c || substr(alphabet, 1 + floor(random() * 32)::int, 1); end loop;
+    begin
+      insert into kuji_codes(code, uses_left, uses_total) values (c, uses, uses);
+      made := made + 1;
+      return next c;
+    exception when unique_violation then null;
+    end;
+  end loop;
+end $$;
+
+create or replace function kuji_list_codes(pass text)
+returns table(code text, uses_left int, uses_total int, created_at timestamptz, used_at timestamptz)
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  return query select k.code, k.uses_left, k.uses_total, k.created_at, k.used_at from kuji_codes k order by k.created_at desc, k.code;
+end $$;
+
+-- 管理：コード削除（only_used = true なら使い切ったものだけ）
+create or replace function kuji_delete_codes(pass text, only_used boolean) returns int
+language plpgsql security definer set search_path = public, extensions as $$
+declare d int;
+begin
+  perform _kuji_need(pass);
+  delete from kuji_codes where (not only_used) or uses_left = 0;
+  get diagnostics d = row_count;
+  return d;
+end $$;
+
+grant execute on function kuji_draw(int, text, text), kuji_code_info(text), kuji_set_draw_mode(text, text),
+  kuji_make_codes(text, int, int), kuji_list_codes(text), kuji_delete_codes(text, boolean) to anon, authenticated;
