@@ -356,3 +356,15 @@ end $$;
 
 grant execute on function kuji_draw(int, text, text), kuji_code_info(text), kuji_set_draw_mode(text, text),
   kuji_make_codes(text, int, int), kuji_list_codes(text), kuji_delete_codes(text, boolean) to anon, authenticated;
+
+-- ---------- 表示設定：お客さん（パスコード未入力の端末）に履歴・残り本数を見せるか ----------
+alter table kuji_state add column if not exists show_history boolean not null default true;
+alter table kuji_state add column if not exists show_stock   boolean not null default true;
+
+create or replace function kuji_set_display(pass text, p_history boolean, p_stock boolean) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  update kuji_state set show_history = p_history, show_stock = p_stock where id = 1;
+end $$;
+grant execute on function kuji_set_display(text, boolean, boolean) to anon, authenticated;

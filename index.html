@@ -162,7 +162,7 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
   <nav>
     <button data-tab="draw" class="on">抽選</button>
     <button data-tab="setup">賞品・在庫</button>
-    <button data-tab="history">履歴</button>
+    <button data-tab="history" id="navHist">履歴</button>
   </nav>
 </header>
 
@@ -234,7 +234,12 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
 
       <div id="remoteAdmin">
         <h3>管理</h3>
-        <p class="lbl" style="margin:0 0 4px">だれが抽選できるか</p>
+        <p class="lbl" style="margin:0 0 4px">お客さん（パスコード未入力の端末）への表示</p>
+        <div id="dispBox">
+          <label class="chk"><input type="checkbox" id="cfgShowStock"> 残り本数を見せる</label>
+          <label class="chk"><input type="checkbox" id="cfgShowHist"> 履歴タブを見せる</label>
+        </div>
+        <p class="lbl" style="margin:12px 0 4px">だれが抽選できるか</p>
         <div id="modeRadios">
           <label class="chk"><input type="radio" name="dmode" value="staff"> 会場の端末のみ（パスコードを入れた iPad などで引く）</label>
           <label class="chk"><input type="radio" name="dmode" value="code"> 抽選コードを持っている人（CD1枚ごとにコードを配る）</label>
@@ -341,7 +346,7 @@ const SEED_PRIZES = [
 
 /* ---------- データ層 ----------
    D = { sets:[{id,name,title,sub,prizes:[{rank,name,color,stock,initial}]}], active, drawLock, draws:[{at,items}] } */
-let D = {sets:[], active:null, drawMode:"open", draws:[]};
+let D = {sets:[], active:null, drawMode:"open", draws:[], showHistory:true, showStock:true};
 let PASS = ls.get(PASS_KEY) || "";
 let unlocked = false;
 const active = () => D.sets.find(s => s.id === D.active) || null;
@@ -357,7 +362,7 @@ const LocalStore = {
     }
     return db;
   },
-  async refresh(){ const db = this._db(); D = {sets:db.sets, active:db.active, drawMode:"open", draws:(db.draws[db.active]||[])}; },
+  async refresh(){ const db = this._db(); D = {sets:db.sets, active:db.active, drawMode:"open", draws:(db.draws[db.active]||[]), showHistory:true, showStock:true}; },
   async check(){ return true; },
   async draw(n){
     const db = this._db(), set = db.sets.find(s => s.id === db.active); if(!set) throw new Error("no active set");
@@ -397,7 +402,8 @@ const RemoteStore = {
     const dr = act ? await this.sb.from("kuji_draws").select("at,items").eq("set_id",act).order("at",{ascending:false}).limit(300) : {data:[]};
     if(dr.error) throw new Error(dr.error.message);
     D = {
-      active: act, drawMode: st.data?.draw_mode || (st.data?.draw_requires_pass === false ? "open" : "staff"), draws: dr.data || [],
+      active: act, drawMode: st.data?.draw_mode || (st.data?.draw_requires_pass === false ? "open" : "staff"),
+      showHistory: st.data?.show_history ?? true, showStock: st.data?.show_stock ?? true, draws: dr.data || [],
       sets: sets.data.map(s => ({id:s.id, name:s.name, title:s.title, sub:s.sub,
         prizes: prizes.data.filter(p => p.set_id === s.id).map(p => ({rank:p.rank,name:p.name,color:p.color,stock:p.stock,initial:p.initial}))}))
     };
@@ -411,6 +417,7 @@ const RemoteStore = {
   refill(id){ return this._rpc("kuji_refill", {pass:PASS, sid:id}); },
   clearDraws(id){ return this._rpc("kuji_clear_draws", {pass:PASS, sid:id}); },
   changePass(np){ return this._rpc("kuji_change_pass", {pass:PASS, new_pass:np}); },
+  setDisplay(h, st){ return this._rpc("kuji_set_display", {pass:PASS, p_history:h, p_stock:st}); },
   setDrawMode(mode){ return this._rpc("kuji_set_draw_mode", {pass:PASS, mode}); },
   makeCodes(cnt, uses){ return this._rpc("kuji_make_codes", {pass:PASS, cnt, uses}); },
   listCodes(){ return this._rpc("kuji_list_codes", {pass:PASS}); },
@@ -433,6 +440,7 @@ function errMsg(e){
   if(/bad pass/.test(m)) return "パスコードが違います";
   if(/no active set/.test(m)) return "使用中のセットがありません（賞品・在庫で選んでください）";
   if(/short pass/.test(m)) return "パスコードは4文字以上にしてください";
+  if(/kuji_set_display/.test(m)) return "データベースの更新（supabase_update.sql）がまだ実行されていません";
   if(/bad code/.test(m)) return "コードが見つかりません。入力を確かめてください";
   if(/used code/.test(m)) return "このコードは使用済みです";
   if(/kuji_draw|kuji_set_draw_mode|function .* does not exist|Could not find the function/i.test(m)) return "データベースの更新（supabase_update.sql）がまだ実行されていません";
@@ -469,9 +477,15 @@ function renderDraw(){
   const t = totalStock();
   if(n > t) n = Math.max(1, t);
   $("n").textContent = n;
+  const showStock = D.showStock || unlocked || !Store.remote;
   $("remain").innerHTML = prizesNow().map(p =>
-    `<div style="--c:${esc(p.color)};${p.stock<=0?"opacity:.4":""}"><span><b style="color:${esc(p.color)}">${esc(p.rank)}</b> ${esc(p.name)}</span><b>${p.stock}</b></div>`).join("");
-  $("total").textContent = !set ? "使用中のセットがありません" : t ? `箱の中のくじ：残り ${t} 本` : "くじがなくなりました（賞品・在庫から補充してください）";
+    `<div style="--c:${esc(p.color)};${showStock && p.stock<=0?"opacity:.4":""}"><span><b style="color:${esc(p.color)}">${esc(p.rank)}</b> ${esc(p.name)}</span>${showStock?`<b>${p.stock}</b>`:""}</div>`).join("");
+  $("total").textContent = !set ? "使用中のセットがありません"
+    : !t ? (unlocked || !Store.remote ? "くじがなくなりました（賞品・在庫から補充してください）" : "くじは終了しました")
+    : showStock ? `箱の中のくじ：残り ${t} 本${!D.showStock ? "（お客さんには非表示）" : ""}` : "";
+  const showHist = D.showHistory || unlocked || !Store.remote;
+  $("navHist").classList.toggle("hidden", !showHist);
+  if(!showHist && !$("tab-history").classList.contains("hidden")) document.querySelector("nav [data-tab=draw]").click();
   const staffOnly = Store.remote && D.drawMode === "staff" && !unlocked;
   const codeMode  = Store.remote && D.drawMode === "code"  && !unlocked;
   if(codeMode && codeLeft > 0) n = Math.min(codeLeft, Math.max(1, t));
@@ -600,6 +614,7 @@ function renderSetup(){
   $("remoteAdmin").classList.toggle("hidden", !Store.remote);
   $("cfgSound").checked = PREF.sound; $("cfgAuto").checked = PREF.oneByOne; document.querySelectorAll("[name=dmode]").forEach(x => x.checked = x.value === D.drawMode);
   $("codeAdmin").classList.toggle("hidden", D.drawMode !== "code");
+  $("cfgShowStock").checked = D.showStock; $("cfgShowHist").checked = D.showHistory;
   $("modeNote").innerHTML = Store.remote
     ? "・共有モード：本数・セット・履歴はデータベースに保存され、全端末にすぐ反映されます。<br>・くじは「箱から1本ずつ抜く」方式で、確率は残りの本数に比例します。"
     : "・ローカルモード：データはこの端末のブラウザだけに保存されます（共有するには Supabase の設定が必要です）。<br>・くじは「箱から1本ずつ抜く」方式で、確率は残りの本数に比例します。";
@@ -698,6 +713,7 @@ $("save").onclick = async () => {
 };
 $("cfgSound").onchange = () => { PREF.sound = $("cfgSound").checked; savePref(); };
 $("cfgAuto").onchange = () => { PREF.oneByOne = $("cfgAuto").checked; savePref(); };
+$("dispBox").onchange = () => act(() => Store.setDisplay($("cfgShowHist").checked, $("cfgShowStock").checked), "表示設定を変更しました").then(renderSetup);
 $("modeRadios").onchange = e => {
   const m = e.target.value, label = {staff:"会場の端末のみ", code:"抽選コードを持っている人", open:"誰でも"}[m];
   if(m === "open" && !confirm("URL を知っている人なら誰でも、何回でも引けるようになります。よろしいですか？")){ renderSetup(); return; }
