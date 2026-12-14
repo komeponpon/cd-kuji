@@ -1,0 +1,233 @@
+-- =====================================================================
+-- CD購入特典 抽選くじ  Supabase セットアップ
+-- Supabase の「SQL Editor」にこのファイルを丸ごと貼り付けて Run してください。
+--
+-- ★ 実行前に、下の 'CHANGE-ME' を好きな管理パスコードに書き換えてください ★
+--   （あとからアプリの「賞品・在庫」画面でも変更できます）
+-- =====================================================================
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- ---------- テーブル ----------
+create table if not exists kuji_sets (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null,
+  title      text not null default 'CD購入特典 抽選くじ',
+  sub        text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists kuji_prizes (
+  id      bigserial primary key,
+  set_id  uuid not null references kuji_sets(id) on delete cascade,
+  idx     int  not null default 0,
+  rank    text not null,
+  name    text not null,
+  color   text not null default '#5fe01c',
+  stock   int  not null default 0 check (stock >= 0),
+  initial int  not null default 0 check (initial >= 0)
+);
+create index if not exists kuji_prizes_set on kuji_prizes(set_id, idx);
+
+create table if not exists kuji_state (
+  id                 int primary key default 1 check (id = 1),
+  active_set         uuid references kuji_sets(id) on delete set null,
+  draw_requires_pass boolean not null default true
+);
+
+create table if not exists kuji_admin (
+  id        int primary key default 1 check (id = 1),
+  pass_hash text not null
+);
+
+create table if not exists kuji_draws (
+  id     bigserial primary key,
+  at     timestamptz not null default now(),
+  set_id uuid not null references kuji_sets(id) on delete cascade,
+  items  jsonb not null
+);
+create index if not exists kuji_draws_set on kuji_draws(set_id, at desc);
+
+-- ---------- 権限：読むのは誰でも、書くのは下の関数経由だけ ----------
+alter table kuji_sets   enable row level security;
+alter table kuji_prizes enable row level security;
+alter table kuji_state  enable row level security;
+alter table kuji_admin  enable row level security;   -- ポリシーなし＝誰も直接読めない
+alter table kuji_draws  enable row level security;
+
+drop policy if exists r on kuji_sets;   create policy r on kuji_sets   for select using (true);
+drop policy if exists r on kuji_prizes; create policy r on kuji_prizes for select using (true);
+drop policy if exists r on kuji_state;  create policy r on kuji_state  for select using (true);
+drop policy if exists r on kuji_draws;  create policy r on kuji_draws  for select using (true);
+
+-- ---------- 関数 ----------
+create or replace function _kuji_ok(pass text) returns boolean
+language sql security definer set search_path = public, extensions stable as $$
+  select coalesce((select pass_hash = crypt(coalesce(pass,''), pass_hash) from kuji_admin where id = 1), false);
+$$;
+
+create or replace function _kuji_need(pass text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not _kuji_ok(pass) then raise exception 'bad pass'; end if;
+end $$;
+
+-- パスコード確認
+create or replace function kuji_check(pass text) returns boolean
+language sql security definer set search_path = public, extensions stable as $$
+  select _kuji_ok(pass);
+$$;
+
+-- 抽選：箱から n 本抜く（同時に引いても重複しないよう行ロック）
+create or replace function kuji_draw(n int, pass text default null) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  sid uuid; need boolean; total int; r int; p record; i int;
+  out jsonb := '[]'::jsonb;
+begin
+  if n is null or n < 1 or n > 99 then raise exception 'bad n'; end if;
+  select active_set, draw_requires_pass into sid, need from kuji_state where id = 1 for update;
+  if need and not _kuji_ok(pass) then raise exception 'bad pass'; end if;
+  if sid is null then raise exception 'no active set'; end if;
+  perform 1 from kuji_prizes where set_id = sid for update;
+  for i in 1..n loop
+    select coalesce(sum(stock),0) into total from kuji_prizes where set_id = sid and stock > 0;
+    exit when total = 0;
+    r := floor(random() * total)::int;
+    for p in select * from kuji_prizes where set_id = sid and stock > 0 order by idx, id loop
+      if r < p.stock then
+        update kuji_prizes set stock = stock - 1 where id = p.id;
+        out := out || jsonb_build_array(jsonb_build_object('rank', p.rank, 'name', p.name, 'color', p.color));
+        exit;
+      end if;
+      r := r - p.stock;
+    end loop;
+  end loop;
+  if jsonb_array_length(out) > 0 then
+    insert into kuji_draws(set_id, items) values (sid, out);
+  end if;
+  return out;
+end $$;
+
+-- セットの保存（sid が null なら新規作成）。prizes = [{rank,name,color,stock,initial}, ...]
+create or replace function kuji_save_set(pass text, sid uuid, p_name text, p_title text, p_sub text, p_prizes jsonb)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare e jsonb; i int := 0;
+begin
+  perform _kuji_need(pass);
+  if sid is null then
+    insert into kuji_sets(name, title, sub) values (p_name, p_title, p_sub) returning id into sid;
+  else
+    update kuji_sets set name = p_name, title = p_title, sub = p_sub where id = sid;
+    if not found then raise exception 'no set'; end if;
+    delete from kuji_prizes where set_id = sid;
+  end if;
+  for e in select * from jsonb_array_elements(coalesce(p_prizes, '[]'::jsonb)) loop
+    insert into kuji_prizes(set_id, idx, rank, name, color, stock, initial)
+    values (sid, i, coalesce(e->>'rank',''), coalesce(e->>'name',''), coalesce(e->>'color','#5fe01c'),
+            greatest(0, coalesce((e->>'stock')::int, 0)), greatest(0, coalesce((e->>'initial')::int, 0)));
+    i := i + 1;
+  end loop;
+  return sid;
+end $$;
+
+create or replace function kuji_activate(pass text, sid uuid) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  update kuji_state set active_set = sid where id = 1;
+end $$;
+
+create or replace function kuji_delete_set(pass text, sid uuid) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  delete from kuji_sets where id = sid;
+end $$;
+
+-- 残数を「最初の本数」に戻す
+create or replace function kuji_refill(pass text, sid uuid) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  update kuji_prizes set stock = initial where set_id = sid;
+end $$;
+
+create or replace function kuji_clear_draws(pass text, sid uuid) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  delete from kuji_draws where set_id = sid;
+end $$;
+
+create or replace function kuji_change_pass(pass text, new_pass text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  if length(coalesce(new_pass,'')) < 4 then raise exception 'short pass'; end if;
+  update kuji_admin set pass_hash = crypt(new_pass, gen_salt('bf')) where id = 1;
+end $$;
+
+create or replace function kuji_set_draw_lock(pass text, on_ boolean) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  update kuji_state set draw_requires_pass = on_ where id = 1;
+end $$;
+
+revoke all on function _kuji_ok(text), _kuji_need(text) from public, anon, authenticated;
+grant execute on function kuji_check(text), kuji_draw(int, text), kuji_save_set(text, uuid, text, text, text, jsonb),
+  kuji_activate(text, uuid), kuji_delete_set(text, uuid), kuji_refill(text, uuid), kuji_clear_draws(text, uuid),
+  kuji_change_pass(text, text), kuji_set_draw_lock(text, boolean) to anon, authenticated;
+
+-- ---------- リアルタイム反映 ----------
+do $$ begin
+  begin alter publication supabase_realtime add table kuji_prizes; exception when others then null; end;
+  begin alter publication supabase_realtime add table kuji_state;  exception when others then null; end;
+  begin alter publication supabase_realtime add table kuji_sets;   exception when others then null; end;
+end $$;
+
+-- ---------- 初期データ ----------
+insert into kuji_admin(id, pass_hash) values (1, extensions.crypt('CHANGE-ME', extensions.gen_salt('bf')))
+  on conflict (id) do nothing;
+
+do $$
+declare sid uuid;
+begin
+  if exists (select 1 from kuji_state where id = 1) then return; end if;
+  insert into kuji_sets(name, title, sub) values ('初期セット', 'CD購入特典 抽選くじ', 'CD1枚につき1回くじが引けます')
+    returning id into sid;
+  insert into kuji_prizes(set_id, idx, rank, name, color, stock, initial)
+  select sid, x.ord, x.rank, x.name, x.color, 1, 1
+  from (values
+    (0,'S賞','一門の集合チェキ','#ffc400'),
+    (1,'A賞','特服4人組','#ff6fae'),
+    (2,'A賞','メシハラ部チェキ','#ff6fae'),
+    (3,'A賞','初代一門','#ff6fae'),
+    (4,'B賞','松本さんとのすけさん','#5fe01c'),
+    (5,'B賞','松本さんとあきとさん','#5fe01c'),
+    (6,'B賞','もちさんとそなさん','#5fe01c'),
+    (7,'B賞','ゆきるーとあきとさん 初代不正組','#5fe01c'),
+    (8,'B賞','しゅうとさんとのすけさん DD組','#5fe01c'),
+    (9,'B賞','ボスと恩田さん','#5fe01c'),
+    (10,'B賞','ボスの単体','#5fe01c'),
+    (11,'B賞','とも77の単体(ハズレ)','#5fe01c'),
+    (12,'B賞','かなぶーとこでやんさん','#5fe01c'),
+    (13,'B賞','かなぶーとしゅんいちさん','#5fe01c'),
+    (14,'B賞','たいがさんとあつやさん','#5fe01c'),
+    (15,'B賞','あつやさんとそなさん','#5fe01c'),
+    (16,'B賞','たいらさんとよねさん','#5fe01c'),
+    (17,'B賞','たいらさんととも77','#5fe01c'),
+    (18,'B賞','よねさんとかなぶー','#5fe01c'),
+    (19,'B賞','しゅんいちさんとてるくん','#5fe01c'),
+    (20,'B賞','松本さんとゆうきルー','#5fe01c'),
+    (21,'B賞','ルーとたいらさん','#5fe01c'),
+    (22,'B賞','のすけさんとしょうたさん','#5fe01c'),
+    (23,'B賞','しょうたさんととも77','#5fe01c'),
+    (24,'B賞','たいがさんとあきとさん','#5fe01c'),
+    (25,'B賞','こでやんさんとはたにき','#5fe01c'),
+    (26,'B賞','あつやさんとかなぶー','#5fe01c'),
+    (27,'B賞','ボスとしゅんいちさん','#5fe01c')
+  ) as x(ord, rank, name, color);
+  insert into kuji_state(id, active_set, draw_requires_pass) values (1, sid, true);
+end $$;

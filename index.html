@@ -130,6 +130,24 @@ h3{margin:18px 0 6px;font-size:15px}
 .hist .res{font-size:13px}
 .hist time{opacity:.5;font-size:12px;margin-left:auto}
 
+.lockbox{text-align:center;padding:10px 0}
+.lockbox p{margin:0 0 10px;font-size:14px}
+.row.center{justify-content:center}
+.row input:not([type=checkbox]){font:inherit;padding:8px;border:1px solid #e3d6ef;border-radius:10px;background:#fff}
+.lbl{font-size:13px;opacity:.7}
+.setlist .set{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:8px;border:2px solid transparent}
+.setlist .set.active{border-color:var(--pink)}
+.setlist .set .nm{font-weight:800;flex:1;min-width:8em}
+.setlist .set .badge{background:var(--pink);color:#fff;border-radius:999px;font-size:11px;padding:2px 8px;margin-left:6px;vertical-align:2px}
+.setlist .set .cnt{font-size:12px;opacity:.65}
+.setlist .set .btn{padding:6px 10px;font-size:13px}
+.editor{background:#fff8;border-radius:16px;padding:12px;margin-top:10px}
+.scrollx{overflow-x:auto}
+.bulk{margin:10px 0}
+.bulk summary{cursor:pointer;font-size:14px}
+.bulk textarea{width:100%;font:inherit;padding:8px;border:1px solid #e3d6ef;border-radius:10px;margin-top:6px}
+.conn{font-size:11px;margin-top:4px;opacity:.6}
+.conn.err{color:#d0306a;opacity:1;font-weight:700}
 canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
 </style>
 </head>
@@ -137,6 +155,7 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
 <header>
   <h1 id="title">CD購入特典 抽選くじ</h1>
   <p id="subtitle">CD1枚につき1回くじが引けます</p>
+  <div id="conn" class="conn"></div>
   <nav>
     <button data-tab="draw" class="on">抽選</button>
     <button data-tab="setup">賞品・在庫</button>
@@ -153,35 +172,71 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
       <button id="plus">＋</button>
     </div>
     <button class="big" id="go">くじを引く！</button>
+    <div id="drawLock" class="lockbox hidden">
+      <p>この端末で抽選するにはパスコードを入力してください</p>
+      <div class="row center"><input type="password" id="passIn2" placeholder="パスコード" autocomplete="off"><button class="btn pri" id="passGo2">ひらく</button></div>
+    </div>
     <div class="remain" id="remain"></div>
     <div class="total" id="total"></div>
   </section>
 
   <!-- 設定 -->
   <section id="tab-setup" class="panel hidden">
-    <h3 style="margin-top:0">イベント名</h3>
-    <table><tr><td><input id="cfgTitle"></td></tr><tr><td><input id="cfgSub"></td></tr></table>
-    <h3>賞品と在庫（箱の中のくじの本数）</h3>
-    <table>
-      <thead><tr><th>色</th><th>ランク</th><th>賞品名</th><th>残数</th><th></th></tr></thead>
-      <tbody id="prizeRows"></tbody>
-    </table>
-    <div class="row">
-      <button class="btn" id="addRow">＋ 賞品を追加</button>
-      <button class="btn pri" id="save">保存</button>
+    <div id="lockBox" class="lockbox hidden">
+      <p>賞品・在庫の編集には管理パスコードが必要です</p>
+      <div class="row center"><input type="password" id="passIn" placeholder="パスコード" autocomplete="off"><button class="btn pri" id="passGo">ひらく</button></div>
     </div>
-    <label class="chk"><input type="checkbox" id="cfgSound"> 効果音を鳴らす</label>
-    <label class="chk"><input type="checkbox" id="cfgAuto"> くじ1枚ずつめくる（オフで一括表示）</label>
-    <h3>リセット</h3>
-    <div class="row">
-      <button class="btn warn" id="resetAll">初期設定に戻す（履歴も消去）</button>
-      <button class="btn" id="clearHist">履歴だけ消去</button>
+    <div id="adminBox">
+      <h3 style="margin-top:0">セット（ライブごとの賞品リスト）</h3>
+      <div id="setList" class="setlist"></div>
+      <div class="row"><button class="btn" id="newSet">＋ 新しいセット</button></div>
+
+      <div id="editor" class="editor hidden">
+        <h3 id="edHead">セットを編集</h3>
+        <table>
+          <tr><td style="width:7em" class="lbl">セット名</td><td><input id="edName" placeholder="例：12/20 渋谷公演"></td></tr>
+          <tr><td class="lbl">タイトル</td><td><input id="edTitle"></td></tr>
+          <tr><td class="lbl">サブタイトル</td><td><input id="edSub"></td></tr>
+        </table>
+        <h3>賞品</h3>
+        <div class="scrollx"><table>
+          <thead><tr><th>色</th><th>ランク</th><th>賞品名</th><th>残り</th><th>最初の本数</th><th></th></tr></thead>
+          <tbody id="prizeRows"></tbody>
+        </table></div>
+        <details class="bulk">
+          <summary>まとめて追加（メモから貼り付け）</summary>
+          <p class="note">1行に1つずつ賞品名を書いてください。同じランク・色・本数でまとめて追加します。</p>
+          <textarea id="bulkText" rows="6" placeholder="松本さんとのすけさん&#10;松本さんとあきとさん&#10;…"></textarea>
+          <div class="row">
+            <input id="bulkRank" value="B賞" style="width:6em">
+            <input id="bulkColor" type="color" value="#5fe01c">
+            <input id="bulkStock" type="number" min="1" value="1" style="width:5em"> 本ずつ
+            <button class="btn" id="bulkAdd">追加</button>
+          </div>
+        </details>
+        <div class="row">
+          <button class="btn" id="addRow">＋ 1行追加</button>
+          <button class="btn pri" id="save">このセットを保存</button>
+          <button class="btn" id="edClose">閉じる</button>
+        </div>
+      </div>
+
+      <h3>この端末の設定</h3>
+      <label class="chk"><input type="checkbox" id="cfgSound"> 効果音を鳴らす</label>
+      <label class="chk"><input type="checkbox" id="cfgAuto"> くじ1枚ずつめくる（オフで一括表示）</label>
+
+      <div id="remoteAdmin">
+        <h3>管理</h3>
+        <label class="chk"><input type="checkbox" id="cfgDrawLock"> 抽選にもパスコードを必要にする（公開URLから勝手に引かれないように）</label>
+        <div class="row">
+          <input type="password" id="newPass" placeholder="新しいパスコード（4文字以上）" autocomplete="new-password">
+          <button class="btn" id="changePass">パスコード変更</button>
+          <button class="btn" id="logout">この端末からログアウト</button>
+        </div>
+      </div>
+      <div class="row"><button class="btn warn" id="clearHist">使用中セットの履歴を消去</button></div>
+      <p class="note" id="modeNote"></p>
     </div>
-    <p class="note">
-      ・くじは「箱の中から1本ずつ抜く」方式です。引かれた賞品は残数が1減り、残数0の賞品は出なくなります。<br>
-      ・確率は残数に比例します（例：A賞2本・ハズレ98本なら A賞 2%）。<br>
-      ・設定と在庫・履歴はこの端末のブラウザに保存されます。
-    </p>
   </section>
 
   <!-- 履歴 -->
@@ -220,54 +275,145 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
 
 <canvas id="fx"></canvas>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const KEY = "cd-kuji-v2";
+/* =====================================================================
+   接続設定：Supabase の Project URL と anon(public) キーを入れると共有モード。
+   空のままならこの端末だけで動くローカルモード。
+   ===================================================================== */
+const SUPABASE_URL = "";
+const SUPABASE_KEY = "";
+
+const KEY = "cd-kuji-v3", PREF_KEY = "cd-kuji-pref", PASS_KEY = "cd-kuji-pass";
 // 演出の強さはランク名で決める（S・特=3, A=2, B=1, その他=0）
 const tierOf = rank => /^[S特]/.test(rank) ? 3 : /^A/.test(rank) ? 2 : /^B/.test(rank) ? 1 : 0;
-const DEFAULT = {
-  title: "CD購入特典 抽選くじ",
-  sub: "CD1枚につき1回くじが引けます",
-  sound: true, oneByOne: true,
-  prizes: [
-    {rank:"S賞", name:"一門の集合チェキ", stock:1, color:"#ffc400"},
-    {rank:"A賞", name:"特服4人組", stock:1, color:"#ff6fae"},
-    {rank:"A賞", name:"メシハラ部チェキ", stock:1, color:"#ff6fae"},
-    {rank:"A賞", name:"初代一門", stock:1, color:"#ff6fae"},
-    {rank:"B賞", name:"松本さんとのすけさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"松本さんとあきとさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"もちさんとそなさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"ゆきるーとあきとさん 初代不正組", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"しゅうとさんとのすけさん DD組", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"ボスと恩田さん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"ボスの単体", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"とも77の単体(ハズレ)", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"かなぶーとこでやんさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"かなぶーとしゅんいちさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"たいがさんとあつやさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"あつやさんとそなさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"たいらさんとよねさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"たいらさんととも77", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"よねさんとかなぶー", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"しゅんいちさんとてるくん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"松本さんとゆうきルー", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"ルーとたいらさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"のすけさんとしょうたさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"しょうたさんととも77", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"たいがさんとあきとさん", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"こでやんさんとはたにき", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"あつやさんとかなぶー", stock:1, color:"#5fe01c"},
-    {rank:"B賞", name:"ボスとしゅんいちさん", stock:1, color:"#5fe01c"},
-  ],
-  history: []
-};
-let S = load();
-function load(){
-  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.prizes) return s; }catch(e){}
-  return structuredClone(DEFAULT);
-}
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls = {
+  get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+const PREF = Object.assign({sound:true, oneByOne:true}, ls.get(PREF_KEY) || {});
+const savePref = () => ls.set(PREF_KEY, PREF);
+
+const DEFAULT_TITLE = "CD購入特典 抽選くじ", DEFAULT_SUB = "CD1枚につき1回くじが引けます";
+const B = n => ({rank:"B賞", name:n, color:"#5fe01c", stock:1, initial:1});
+const SEED_PRIZES = [
+  {rank:"S賞", name:"一門の集合チェキ", color:"#ffc400", stock:1, initial:1},
+  {rank:"A賞", name:"特服4人組", color:"#ff6fae", stock:1, initial:1},
+  {rank:"A賞", name:"メシハラ部チェキ", color:"#ff6fae", stock:1, initial:1},
+  {rank:"A賞", name:"初代一門", color:"#ff6fae", stock:1, initial:1},
+  ...["松本さんとのすけさん","松本さんとあきとさん","もちさんとそなさん","ゆきるーとあきとさん 初代不正組",
+      "しゅうとさんとのすけさん DD組","ボスと恩田さん","ボスの単体","とも77の単体(ハズレ)","かなぶーとこでやんさん",
+      "かなぶーとしゅんいちさん","たいがさんとあつやさん","あつやさんとそなさん","たいらさんとよねさん","たいらさんととも77",
+      "よねさんとかなぶー","しゅんいちさんとてるくん","松本さんとゆうきルー","ルーとたいらさん","のすけさんとしょうたさん",
+      "しょうたさんととも77","たいがさんとあきとさん","こでやんさんとはたにき","あつやさんとかなぶー","ボスとしゅんいちさん"].map(B)
+];
+
+/* ---------- データ層 ----------
+   D = { sets:[{id,name,title,sub,prizes:[{rank,name,color,stock,initial}]}], active, drawLock, draws:[{at,items}] } */
+let D = {sets:[], active:null, drawLock:false, draws:[]};
+let PASS = ls.get(PASS_KEY) || "";
+let unlocked = false;
+const active = () => D.sets.find(s => s.id === D.active) || null;
+
+const LocalStore = {
+  remote:false,
+  _db(){
+    let db = ls.get(KEY);
+    if(!db || !db.sets){
+      const id = "s" + Date.now();
+      db = {sets:[{id, name:"初期セット", title:DEFAULT_TITLE, sub:DEFAULT_SUB, prizes:structuredClone(SEED_PRIZES)}], active:id, draws:{}};
+      ls.set(KEY, db);
+    }
+    return db;
+  },
+  async refresh(){ const db = this._db(); D = {sets:db.sets, active:db.active, drawLock:false, draws:(db.draws[db.active]||[])}; },
+  async check(){ return true; },
+  async draw(n){
+    const db = this._db(), set = db.sets.find(s => s.id === db.active); if(!set) throw new Error("no active set");
+    const out = [];
+    for(let i=0;i<n;i++){
+      const t = set.prizes.reduce((a,p) => a + Math.max(0,p.stock|0), 0); if(!t) break;
+      let r = Math.floor(Math.random()*t);
+      for(const p of set.prizes){ const s = Math.max(0,p.stock|0); if(r < s){ p.stock--; out.push({rank:p.rank,name:p.name,color:p.color}); break; } r -= s; }
+    }
+    if(out.length){ (db.draws[db.active] ||= []).unshift({at:new Date().toISOString(), items:out}); }
+    ls.set(KEY, db); return out;
+  },
+  async saveSet(set){
+    const db = this._db();
+    if(!set.id){ set.id = "s" + Date.now(); db.sets.push(set); }
+    else db.sets[db.sets.findIndex(s => s.id === set.id)] = set;
+    ls.set(KEY, db); return set.id;
+  },
+  async activate(id){ const db = this._db(); db.active = id; ls.set(KEY, db); },
+  async deleteSet(id){ const db = this._db(); db.sets = db.sets.filter(s => s.id !== id); delete db.draws[id]; if(db.active === id) db.active = db.sets[0]?.id || null; ls.set(KEY, db); },
+  async refill(id){ const db = this._db(); db.sets.find(s => s.id === id).prizes.forEach(p => p.stock = p.initial); ls.set(KEY, db); },
+  async clearDraws(id){ const db = this._db(); db.draws[id] = []; ls.set(KEY, db); },
+};
+
+const RemoteStore = {
+  remote:true,
+  init(){ this.sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY); },
+  async _rpc(fn, args){ const {data, error} = await this.sb.rpc(fn, args); if(error) throw new Error(error.message); return data; },
+  async refresh(){
+    const [st, sets, prizes] = await Promise.all([
+      this.sb.from("kuji_state").select("*").eq("id",1).maybeSingle(),
+      this.sb.from("kuji_sets").select("*").order("created_at"),
+      this.sb.from("kuji_prizes").select("*").order("idx").order("id"),
+    ]);
+    for(const r of [st,sets,prizes]) if(r.error) throw new Error(r.error.message);
+    const act = st.data?.active_set || null;
+    const dr = act ? await this.sb.from("kuji_draws").select("at,items").eq("set_id",act).order("at",{ascending:false}).limit(300) : {data:[]};
+    if(dr.error) throw new Error(dr.error.message);
+    D = {
+      active: act, drawLock: st.data?.draw_requires_pass ?? true, draws: dr.data || [],
+      sets: sets.data.map(s => ({id:s.id, name:s.name, title:s.title, sub:s.sub,
+        prizes: prizes.data.filter(p => p.set_id === s.id).map(p => ({rank:p.rank,name:p.name,color:p.color,stock:p.stock,initial:p.initial}))}))
+    };
+  },
+  check(pass){ return this._rpc("kuji_check", {pass}); },
+  draw(n){ return this._rpc("kuji_draw", {n, pass:PASS||null}); },
+  saveSet(set){ return this._rpc("kuji_save_set", {pass:PASS, sid:set.id||null, p_name:set.name, p_title:set.title, p_sub:set.sub, p_prizes:set.prizes}); },
+  activate(id){ return this._rpc("kuji_activate", {pass:PASS, sid:id}); },
+  deleteSet(id){ return this._rpc("kuji_delete_set", {pass:PASS, sid:id}); },
+  refill(id){ return this._rpc("kuji_refill", {pass:PASS, sid:id}); },
+  clearDraws(id){ return this._rpc("kuji_clear_draws", {pass:PASS, sid:id}); },
+  changePass(np){ return this._rpc("kuji_change_pass", {pass:PASS, new_pass:np}); },
+  setDrawLock(on){ return this._rpc("kuji_set_draw_lock", {pass:PASS, on_:on}); },
+  subscribe(cb){
+    let t = 0; const later = () => { clearTimeout(t); t = setTimeout(cb, 250); };
+    this.sb.channel("kuji")
+      .on("postgres_changes", {event:"*", schema:"public", table:"kuji_prizes"}, later)
+      .on("postgres_changes", {event:"*", schema:"public", table:"kuji_state"}, later)
+      .on("postgres_changes", {event:"*", schema:"public", table:"kuji_sets"}, later)
+      .subscribe();
+    setInterval(cb, 15000);   // 念のための定期更新
+    addEventListener("visibilitychange", () => { if(!document.hidden) cb(); });
+  }
+};
+const Store = (SUPABASE_URL && SUPABASE_KEY && window.supabase) ? RemoteStore : LocalStore;
+
+function errMsg(e){
+  const m = String(e && e.message || e);
+  if(/bad pass/.test(m)) return "パスコードが違います";
+  if(/no active set/.test(m)) return "使用中のセットがありません（賞品・在庫で選んでください）";
+  if(/short pass/.test(m)) return "パスコードは4文字以上にしてください";
+  if(/Failed to fetch|NetworkError|network/i.test(m)) return "通信できませんでした。電波を確認してください";
+  return "エラー：" + m;
+}
+function setConn(text, err){ const c = $("conn"); c.textContent = text; c.classList.toggle("err", !!err); }
+async function reload(){
+  try{ await Store.refresh(); if(Store.remote) setConn("● 共有モード（全端末で本数を共有）"); }
+  catch(e){ setConn("⚠ " + errMsg(e), true); }
+  renderAll();
+}
+function renderAll(){
+  renderDraw(); renderSetList();
+  if(!$("tab-history").classList.contains("hidden")) renderHist();
+}
 
 /* ---------- タブ ---------- */
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
@@ -278,28 +424,38 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 });
 
 /* ---------- 抽選画面 ---------- */
-let n = 1;
-const totalStock = () => S.prizes.reduce((a,p) => a + Math.max(0,p.stock|0), 0);
+let n = 1, drawing = false;
+const prizesNow = () => active()?.prizes || [];
+const totalStock = () => prizesNow().reduce((a,p) => a + Math.max(0,p.stock|0), 0);
 function renderDraw(){
-  $("title").textContent = S.title; $("subtitle").textContent = S.sub; document.title = S.title;
+  const set = active();
+  $("title").textContent = set?.title || DEFAULT_TITLE; $("subtitle").textContent = set?.sub ?? DEFAULT_SUB;
+  document.title = set?.title || DEFAULT_TITLE;
   const t = totalStock();
   if(n > t) n = Math.max(1, t);
   $("n").textContent = n;
-  $("remain").innerHTML = S.prizes.map(p =>
-    `<div style="--c:${esc(p.color)}"><span><b style="color:${esc(p.color)}">${esc(p.rank)}</b> ${esc(p.name)}</span><b>${p.stock}</b></div>`).join("");
-  $("total").textContent = t ? `箱の中のくじ：残り ${t} 本` : "くじがなくなりました（設定から補充してください）";
-  $("go").disabled = t === 0;
+  $("remain").innerHTML = prizesNow().map(p =>
+    `<div style="--c:${esc(p.color)};${p.stock<=0?"opacity:.4":""}"><span><b style="color:${esc(p.color)}">${esc(p.rank)}</b> ${esc(p.name)}</span><b>${p.stock}</b></div>`).join("");
+  $("total").textContent = !set ? "使用中のセットがありません" : t ? `箱の中のくじ：残り ${t} 本` : "くじがなくなりました（賞品・在庫から補充してください）";
+  const locked = Store.remote && D.drawLock && !unlocked;
+  $("drawLock").classList.toggle("hidden", !locked);
+  $("go").classList.toggle("hidden", locked);
+  $("go").disabled = t === 0 || drawing;
 }
 $("minus").onclick = () => { n = Math.max(1, n-1); renderDraw(); };
 $("plus").onclick  = () => { n = Math.min(Math.max(1,totalStock()), n+1, 99); renderDraw(); };
 
-function drawOne(){
-  S.prizes.forEach(p => p.tier = tierOf(p.rank));
-  const t = totalStock(); if(!t) return null;
-  let r = Math.floor(Math.random() * t);
-  for(const p of S.prizes){ const s = Math.max(0,p.stock|0); if(r < s){ p.stock--; return {...p}; } r -= s; }
-  return null;
+async function tryUnlock(input){
+  const p = input.value;
+  try{
+    if(await Store.check(p)){ PASS = p; ls.set(PASS_KEY, p); unlocked = true; input.value = ""; toast("ひらきました"); renderAll(); renderSetup(); }
+    else toast("パスコードが違います");
+  }catch(e){ toast(errMsg(e)); }
 }
+$("passGo").onclick = () => tryUnlock($("passIn"));
+$("passGo2").onclick = () => tryUnlock($("passIn2"));
+$("passIn").onkeydown = e => { if(e.key === "Enter") tryUnlock($("passIn")); };
+$("passIn2").onkeydown = e => { if(e.key === "Enter") tryUnlock($("passIn2")); };
 
 let queue = [], idx = 0, results = [], phase = "ready";
 const SHARD_COLORS = {0:["#1e5bff","#0b2fb8"],1:["#1e5bff","#0b2fb8"],2:["#ff3d8b","#b3105a"],3:["#ffc400","#d07a00"]};
@@ -314,14 +470,18 @@ function buildShards(tier){
   }
   $("shards").innerHTML = h;
 }
-$("go").onclick = () => {
+$("go").onclick = async () => {
+  if(drawing) return;
   ensureAudio();
-  results = [];
-  for(let i=0;i<n;i++){ const r = drawOne(); if(!r) break; results.push(r); }
-  if(!results.length) return;
-  const batch = {at: Date.now(), items: results.map(r => ({rank:r.rank,name:r.name,color:r.color}))};
-  S.history.unshift(batch); save(); renderDraw();
-  if(!S.oneByOne){ showSummary(); fxFor(Math.max(...results.map(r=>r.tier||0))); return; }
+  drawing = true; renderDraw();
+  let got;
+  try{ got = await Store.draw(n); }
+  catch(e){ drawing = false; toast(errMsg(e)); await reload(); return; }
+  drawing = false;
+  await reload();
+  if(!got || !got.length) return toast("くじがありません");
+  results = got.map(r => ({...r, tier:tierOf(r.rank)}));
+  if(!PREF.oneByOne){ showSummary(); fxFor(Math.max(...results.map(r=>r.tier))); return; }
   queue = results; idx = 0; showTicket();
   $("stage").classList.remove("hidden");
 };
@@ -373,49 +533,133 @@ function showSummary(){
 }
 $("sumClose").onclick = () => $("summary").classList.add("hidden");
 
-/* ---------- 設定 ---------- */
+/* ---------- 賞品・在庫（セット管理） ---------- */
+let editId = undefined;   // undefined=閉じている, null=新規, 文字列=既存
 function renderSetup(){
-  $("cfgTitle").value = S.title; $("cfgSub").value = S.sub;
-  $("cfgSound").checked = S.sound; $("cfgAuto").checked = S.oneByOne;
-  $("prizeRows").innerHTML = S.prizes.map((p,i) => `
-    <tr data-i="${i}">
+  const needLock = Store.remote && !unlocked;
+  $("lockBox").classList.toggle("hidden", !needLock);
+  $("adminBox").classList.toggle("hidden", needLock);
+  $("remoteAdmin").classList.toggle("hidden", !Store.remote);
+  $("cfgSound").checked = PREF.sound; $("cfgAuto").checked = PREF.oneByOne; $("cfgDrawLock").checked = D.drawLock;
+  $("modeNote").innerHTML = Store.remote
+    ? "・共有モード：本数・セット・履歴はデータベースに保存され、全端末にすぐ反映されます。<br>・くじは「箱から1本ずつ抜く」方式で、確率は残りの本数に比例します。"
+    : "・ローカルモード：データはこの端末のブラウザだけに保存されます（共有するには Supabase の設定が必要です）。<br>・くじは「箱から1本ずつ抜く」方式で、確率は残りの本数に比例します。";
+  renderSetList();
+}
+function renderSetList(){
+  if($("adminBox").classList.contains("hidden")) return;
+  $("setList").innerHTML = D.sets.map(s => {
+    const left = s.prizes.reduce((a,p)=>a+p.stock,0), all = s.prizes.reduce((a,p)=>a+p.initial,0), on = s.id === D.active;
+    return `<div class="set ${on?"active":""}" data-id="${esc(s.id)}">
+      <span class="nm">${esc(s.name)}${on?'<span class="badge">使用中</span>':""}<br><span class="cnt">残り ${left} / ${all} 本・${s.prizes.length} 種類</span></span>
+      ${on?"":'<button class="btn pri" data-act="use">これを使う</button>'}
+      <button class="btn" data-act="edit">編集</button>
+      <button class="btn" data-act="copy">複製</button>
+      <button class="btn" data-act="refill">本数を戻す</button>
+      ${on?"":'<button class="btn warn" data-act="del">削除</button>'}
+    </div>`;
+  }).join("") || "<p class='note'>セットがありません。「＋ 新しいセット」から作ってください。</p>";
+}
+async function act(fn, okMsg){
+  try{ await fn(); if(okMsg) toast(okMsg); }catch(e){ toast(errMsg(e)); }
+  await reload();
+}
+$("setList").onclick = e => {
+  const b = e.target.closest("button[data-act]"); if(!b) return;
+  const id = b.closest(".set").dataset.id, s = D.sets.find(x => x.id === id);
+  switch(b.dataset.act){
+    case "use":
+      if(confirm(`「${s.name}」に切り替えます。全端末の抽選がこのセットになります。`)) act(() => Store.activate(id), "切り替えました");
+      break;
+    case "edit": openEditor(id); break;
+    case "copy": openEditor(null, {...structuredClone(s), name: s.name + " のコピー", prizes: s.prizes.map(p => ({...p, stock:p.initial}))}); break;
+    case "refill":
+      if(confirm(`「${s.name}」の残りを最初の本数に戻します。`)) act(() => Store.refill(id), "本数を戻しました");
+      break;
+    case "del":
+      if(confirm(`「${s.name}」を削除します。このセットの履歴も消えます。元に戻せません。`)) act(() => Store.deleteSet(id), "削除しました");
+      break;
+  }
+};
+$("newSet").onclick = () => openEditor(null, {name:"", title:DEFAULT_TITLE, sub:DEFAULT_SUB, prizes:[]});
+
+function openEditor(id, preset){
+  const s = preset || D.sets.find(x => x.id === id);
+  editId = id;
+  $("edHead").textContent = id ? "セットを編集" : "新しいセット";
+  $("edName").value = s.name; $("edTitle").value = s.title; $("edSub").value = s.sub;
+  renderRows(s.prizes);
+  $("editor").classList.remove("hidden");
+  $("editor").scrollIntoView({behavior:"smooth", block:"start"});
+}
+function renderRows(prizes){
+  $("prizeRows").innerHTML = prizes.map((p,i) => `
+    <tr>
       <td><input type="color" value="${esc(p.color)}" data-k="color"></td>
-      <td><input value="${esc(p.rank)}" data-k="rank" style="width:70px"></td>
-      <td><input value="${esc(p.name)}" data-k="name"></td>
+      <td><input value="${esc(p.rank)}" data-k="rank" style="width:64px"></td>
+      <td><input value="${esc(p.name)}" data-k="name" style="min-width:10em"></td>
       <td><input type="number" min="0" value="${p.stock}" data-k="stock"></td>
+      <td><input type="number" min="0" value="${p.initial}" data-k="initial"></td>
       <td><button class="del" data-del="${i}">✕</button></td>
     </tr>`).join("");
 }
-function readSetup(){
-  S.title = $("cfgTitle").value || DEFAULT.title; S.sub = $("cfgSub").value;
-  S.sound = $("cfgSound").checked; S.oneByOne = $("cfgAuto").checked;
-  const rows = [...$("prizeRows").querySelectorAll("tr")];
-  S.prizes = rows.map((tr,i) => {
+function readRows(){
+  return [...$("prizeRows").querySelectorAll("tr")].map(tr => {
     const g = k => tr.querySelector(`[data-k=${k}]`).value;
-    return {rank:g("rank"), name:g("name"), stock:Math.max(0,parseInt(g("stock"))||0), color:g("color"), tier:0};
+    return {rank:g("rank").trim(), name:g("name").trim(), color:g("color"),
+      stock:Math.max(0,parseInt(g("stock"))||0), initial:Math.max(0,parseInt(g("initial"))||0)};
   });
-  // 演出の強さ：上から順に（最大3段階、下位2つは通常）
-  const len = S.prizes.length;
-  S.prizes.forEach(p => p.tier = tierOf(p.rank));
 }
 $("prizeRows").onclick = e => {
   const d = e.target.dataset.del; if(d === undefined) return;
-  readSetup(); S.prizes.splice(+d,1); renderSetup();
+  const ps = readRows(); ps.splice(+d,1); renderRows(ps);
 };
-$("addRow").onclick = () => { readSetup(); S.prizes.push({rank:"賞", name:"新しい賞品", stock:1, color:"#5fe01c", tier:0}); renderSetup(); };
-$("save").onclick = () => { readSetup(); save(); renderDraw(); toast("保存しました"); };
-$("resetAll").onclick = () => { if(confirm("賞品・在庫・履歴をすべて初期状態に戻します。よろしいですか？")){ S = structuredClone(DEFAULT); save(); renderSetup(); renderDraw(); } };
-$("clearHist").onclick = () => { if(confirm("履歴を消去しますか？")){ S.history = []; save(); toast("履歴を消去しました"); } };
+$("addRow").onclick = () => { const ps = readRows(); ps.push({rank:"B賞", name:"", color:"#5fe01c", stock:1, initial:1}); renderRows(ps); };
+$("bulkAdd").onclick = () => {
+  const names = $("bulkText").value.split(/\n/).map(x => x.trim()).filter(Boolean);
+  if(!names.length) return toast("賞品名を入力してください");
+  const k = Math.max(1, parseInt($("bulkStock").value)||1), rank = $("bulkRank").value.trim() || "B賞", color = $("bulkColor").value;
+  renderRows([...readRows(), ...names.map(name => ({rank, name, color, stock:k, initial:k}))]);
+  $("bulkText").value = ""; toast(`${names.length} 件追加しました（まだ保存されていません）`);
+};
+$("edClose").onclick = () => { $("editor").classList.add("hidden"); editId = undefined; };
+$("save").onclick = async () => {
+  const set = {id:editId || null, name:$("edName").value.trim(), title:$("edTitle").value.trim() || DEFAULT_TITLE, sub:$("edSub").value.trim(),
+    prizes: readRows().filter(p => p.name)};
+  if(!set.name) return toast("セット名を入れてください");
+  const live = set.id && set.id === D.active;
+  if(live && !confirm("使用中のセットを書き換えます。抽選中の端末にもすぐ反映されます。よろしいですか？")) return;
+  try{
+    const id = await Store.saveSet(set);
+    if(!D.active) await Store.activate(id);
+    editId = id; $("edHead").textContent = "セットを編集"; toast("保存しました");
+  }catch(e){ toast(errMsg(e)); }
+  await reload();
+};
+$("cfgSound").onchange = () => { PREF.sound = $("cfgSound").checked; savePref(); };
+$("cfgAuto").onchange = () => { PREF.oneByOne = $("cfgAuto").checked; savePref(); };
+$("cfgDrawLock").onchange = () => act(() => Store.setDrawLock($("cfgDrawLock").checked), "変更しました");
+$("changePass").onclick = async () => {
+  const np = $("newPass").value;
+  try{ await Store.changePass(np); PASS = np; ls.set(PASS_KEY, np); $("newPass").value = ""; toast("パスコードを変更しました（他の端末は入力し直しが必要です）"); }
+  catch(e){ toast(errMsg(e)); }
+};
+$("logout").onclick = () => { PASS = ""; ls.del(PASS_KEY); unlocked = false; $("editor").classList.add("hidden"); renderSetup(); renderDraw(); toast("ログアウトしました"); };
+$("clearHist").onclick = () => {
+  if(!D.active) return;
+  if(confirm("使用中セットの抽選履歴を消去します。元に戻せません（本数はそのままです）。")) act(() => Store.clearDraws(D.active), "履歴を消去しました");
+};
 
 /* ---------- 履歴 ---------- */
 function renderHist(){
-  if(!S.history.length){ $("hist").innerHTML = "<p class='note' style='text-align:center'>まだ抽選履歴がありません</p>"; return; }
+  const H = D.draws;
+  if(!H.length){ $("hist").innerHTML = "<p class='note' style='text-align:center'>まだ抽選履歴がありません</p>"; return; }
   const cnt = {};
-  S.history.forEach(b => b.items.forEach(it => cnt[it.rank] = (cnt[it.rank]||0)+1));
+  H.forEach(b => b.items.forEach(it => cnt[it.rank] = (cnt[it.rank]||0)+1));
   const tally = Object.entries(cnt).map(([k,v]) => `${esc(k)}: ${v}`).join("　");
-  $("hist").innerHTML = `<p class="note">合計 ${S.history.length} 組 / ${S.history.reduce((a,b)=>a+b.items.length,0)} 回　${tally}</p>` +
-    S.history.map(b => {
-      const d = new Date(b.at), t = `${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`;
+  $("hist").innerHTML = `<p class="note">${esc(active()?.name || "")}　合計 ${H.length} 組 / ${H.reduce((a,b)=>a+b.items.length,0)} 回　${tally}</p>` +
+    H.map(b => {
+      const d = new Date(b.at), t = `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`;
       return `<div class="res" style="flex-wrap:wrap">${b.items.map(it =>
         `<span class="r" style="--c:${esc(it.color)}" title="${esc(it.name)}">${esc(it.rank)}</span>`).join("")}<time>${t}</time></div>`;
     }).join("");
@@ -463,7 +707,7 @@ function loop(){
 
 /* ---------- 効果音（WebAudio） ---------- */
 let AC = null;
-function ensureAudio(){ if(!AC && S.sound){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } }
+function ensureAudio(){ if(!AC && PREF.sound){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } }
 function tone(f, t0, d, type="triangle", v=.18){
   const o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.value = f; o.connect(g); g.connect(AC.destination);
@@ -472,13 +716,24 @@ function tone(f, t0, d, type="triangle", v=.18){
   o.start(AC.currentTime + t0); o.stop(AC.currentTime + t0 + d + .02);
 }
 function beep(kind, ms){
-  if(!S.sound) return; ensureAudio(); if(!AC) return;
+  if(!PREF.sound) return; ensureAudio(); if(!AC) return;
   if(kind === "pop"){ tone(880,0,.12); tone(1320,.08,.18); }
   if(kind === "drum"){ const steps = Math.floor(ms/60); for(let i=0;i<steps;i++) tone(110+Math.random()*30, i*.06, .05, "square", .08); }
   if(kind === "fanfare"){ [523,659,784,1047].forEach((f,i) => tone(f, i*.11, .25, "sawtooth", .1)); tone(1047,.44,.6,"triangle",.15); }
 }
 
-renderDraw();
+/* ---------- 起動 ---------- */
+(async () => {
+  if(Store === RemoteStore){
+    RemoteStore.init(); setConn("接続中…");
+    if(PASS){ try{ unlocked = await Store.check(PASS); }catch(e){} if(!unlocked){ PASS = ""; ls.del(PASS_KEY); } }
+    RemoteStore.subscribe(() => { if(!drawing) reload(); });
+  }else{
+    unlocked = true;
+    if(SUPABASE_URL) setConn("⚠ データベースのライブラリを読み込めませんでした（ローカルモードで動作中）", true);
+  }
+  await reload();
+})();
 </script>
 </body>
 </html>
