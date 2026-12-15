@@ -49,12 +49,19 @@ main{position:relative;max-width:720px;margin:0 auto;padding:14px}
 .big:active{transform:translateY(4px);box-shadow:0 2px 0 #7a4fd0}
 .big:disabled{opacity:.4;cursor:default}
 .remain{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-@media (max-width:600px){.remain{grid-template-columns:1fr}}
 .remain .pz{background:#fff;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;border-left:6px solid var(--c);min-width:0}
 .pz .rk{font-size:18px;font-weight:800;line-height:1.2;color:var(--c)}
 .pz .nm{font-size:14px;line-height:1.4;overflow-wrap:anywhere;word-break:auto-phrase}
 .pz .st{margin-top:auto;padding-top:2px;font-size:12px;opacity:.85}
 .pz .st b{font-size:18px;margin-left:4px}
+/* スマホ：縦1列、残数は右側 */
+@media (max-width:600px){
+  .remain{grid-template-columns:1fr}
+  .remain .pz{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}
+  .pz .rk,.pz .nm{grid-column:1}
+  .pz .st{grid-column:2;grid-row:1/3;margin:0;padding:0;white-space:nowrap}
+  .pz .st b{font-size:24px}
+}
 .total{text-align:center;font-size:13px;opacity:.7;margin-top:10px}
 
 /* くじ表示（空＋結晶＋カード） */
