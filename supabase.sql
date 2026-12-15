@@ -223,11 +223,12 @@ drop function if exists kuji_draw(int, text);
 create or replace function kuji_draw(n int, pass text default null, p_code text default null) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare
-  sid uuid; mode text; total int; r int; p record; i int; left_ int; c text; use_code boolean := false;
+  sid uuid; mode text; lim int; total int; r int; p record; i int; left_ int; c text; use_code boolean := false;
   out jsonb := '[]'::jsonb;
 begin
   if n is null or n < 1 or n > 99 then raise exception 'bad n'; end if;
-  select active_set, draw_mode into sid, mode from kuji_state where id = 1 for update;
+  select active_set, draw_mode, max_draw into sid, mode, lim from kuji_state where id = 1 for update;
+  n := least(n, coalesce(lim, 99));   -- 1回の上限
   if not _kuji_ok(pass) then
     if mode = 'staff' then raise exception 'bad pass'; end if;
     if mode = 'code' then
@@ -330,3 +331,18 @@ begin
   update kuji_state set show_history = p_history, show_stock = p_stock where id = 1;
 end $$;
 grant execute on function kuji_set_display(text, boolean, boolean) to anon, authenticated;
+
+-- ---------- 1回にまとめて引ける上限（1〜99） ----------
+alter table kuji_state add column if not exists max_draw int not null default 99;
+do $$ begin
+  alter table kuji_state add constraint kuji_state_max_draw check (max_draw between 1 and 99);
+exception when duplicate_object then null; end $$;
+
+create or replace function kuji_set_max_draw(pass text, p_max int) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  if p_max is null or p_max < 1 or p_max > 99 then raise exception 'bad max'; end if;
+  update kuji_state set max_draw = p_max where id = 1;
+end $$;
+grant execute on function kuji_set_max_draw(text, int) to anon, authenticated;
