@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>CD購入特典 抽選くじ</title>
+<title>南一門 抽選くじ</title>
 <style>
 :root{
   --bg1:#ffe3f1; --bg2:#e6e9ff; --ink:#3a2a4a; --pink:#ff5fa8; --purple:#9b6bff; --mint:#5fd8c4;
@@ -156,7 +156,7 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
 </head>
 <body>
 <header>
-  <h1 id="title">CD購入特典 抽選くじ</h1>
+  <h1 id="title">南一門 抽選くじ</h1>
   <p id="subtitle">CD1枚につき1回くじが引けます</p>
   <div id="conn" class="conn"></div>
   <nav>
@@ -330,7 +330,7 @@ const ls = {
 const PREF = Object.assign({sound:true, oneByOne:true}, ls.get(PREF_KEY) || {});
 const savePref = () => ls.set(PREF_KEY, PREF);
 
-const DEFAULT_TITLE = "CD購入特典 抽選くじ", DEFAULT_SUB = "CD1枚につき1回くじが引けます";
+const DEFAULT_TITLE = "南一門 抽選くじ", DEFAULT_SUB = "CD1枚につき1回くじが引けます";
 const B = n => ({rank:"B賞", name:n, color:"#5fe01c", stock:1, initial:1});
 const SEED_PRIZES = [
   {rank:"S賞", name:"一門の集合チェキ", color:"#ffc400", stock:1, initial:1},
@@ -473,7 +473,6 @@ const totalStock = () => prizesNow().reduce((a,p) => a + Math.max(0,p.stock|0), 
 function renderDraw(){
   const set = active();
   $("title").textContent = set?.title || DEFAULT_TITLE; $("subtitle").textContent = set?.sub ?? DEFAULT_SUB;
-  document.title = set?.title || DEFAULT_TITLE;
   const t = totalStock();
   if(n > t) n = Math.max(1, t);
   $("n").textContent = n;

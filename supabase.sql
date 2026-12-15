@@ -1,5 +1,5 @@
 -- =====================================================================
--- CD購入特典 抽選くじ  Supabase セットアップ
+-- 南一門 抽選くじ  Supabase セットアップ
 -- Supabase の「SQL Editor」にこのファイルを丸ごと貼り付けて Run してください。
 --
 -- ★ 実行前に、下の 'CHANGE-ME' を好きな管理パスコードに書き換えてください ★
@@ -12,7 +12,7 @@ create extension if not exists pgcrypto with schema extensions;
 create table if not exists kuji_sets (
   id         uuid primary key default gen_random_uuid(),
   name       text not null,
-  title      text not null default 'CD購入特典 抽選くじ',
+  title      text not null default '南一門 抽選くじ',
   sub        text not null default '',
   created_at timestamptz not null default now()
 );
@@ -195,7 +195,7 @@ do $$
 declare sid uuid;
 begin
   if exists (select 1 from kuji_state where id = 1) then return; end if;
-  insert into kuji_sets(name, title, sub) values ('初期セット', 'CD購入特典 抽選くじ', 'CD1枚につき1回くじが引けます')
+  insert into kuji_sets(name, title, sub) values ('初期セット', '南一門 抽選くじ', 'CD1枚につき1回くじが引けます')
     returning id into sid;
   insert into kuji_prizes(set_id, idx, rank, name, color, stock, initial)
   select sid, x.ord, x.rank, x.name, x.color, 1, 1
