@@ -195,7 +195,7 @@ do $$
 declare sid uuid;
 begin
   if exists (select 1 from kuji_state where id = 1) then return; end if;
-  insert into kuji_sets(name, title, sub) values ('初期セット', '南一門 抽選くじ', 'CD1枚につき1回くじが引けます')
+  insert into kuji_sets(name, title, sub) values ('初期セット', '南一門 抽選くじ', '')
     returning id into sid;
   insert into kuji_prizes(set_id, idx, rank, name, color, stock, initial)
   select sid, x.ord, x.rank, x.name, x.color, 1, 1

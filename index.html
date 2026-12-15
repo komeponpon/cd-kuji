@@ -157,7 +157,7 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
 <body>
 <header>
   <h1 id="title">南一門 抽選くじ</h1>
-  <p id="subtitle">CD1枚につき1回くじが引けます</p>
+  <p id="subtitle"></p>
   <div id="conn" class="conn"></div>
   <nav>
     <button data-tab="draw" class="on">抽選</button>
@@ -330,7 +330,7 @@ const ls = {
 const PREF = Object.assign({sound:true, oneByOne:true}, ls.get(PREF_KEY) || {});
 const savePref = () => ls.set(PREF_KEY, PREF);
 
-const DEFAULT_TITLE = "南一門 抽選くじ", DEFAULT_SUB = "CD1枚につき1回くじが引けます";
+const DEFAULT_TITLE = "南一門 抽選くじ", DEFAULT_SUB = "";
 const B = n => ({rank:"B賞", name:n, color:"#5fe01c", stock:1, initial:1});
 const SEED_PRIZES = [
   {rank:"S賞", name:"一門の集合チェキ", color:"#ffc400", stock:1, initial:1},
