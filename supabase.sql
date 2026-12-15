@@ -346,3 +346,39 @@ begin
   update kuji_state set max_draw = p_max where id = 1;
 end $$;
 grant execute on function kuji_set_max_draw(text, int) to anon, authenticated;
+
+-- ---------- 賞品ごとの残り本数表示（全体の表示がオフでも、選んだ賞品だけ見せる） ----------
+alter table kuji_prizes add column if not exists show_stock boolean not null default false;
+
+-- 表示だけを切り替える（在庫には触らない）
+create or replace function kuji_set_prize_display(pass text, p_id bigint, p_show boolean) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  update kuji_prizes set show_stock = coalesce(p_show, false) where id = p_id;
+  if not found then raise exception 'no prize'; end if;
+end $$;
+grant execute on function kuji_set_prize_display(text, bigint, boolean) to anon, authenticated;
+
+-- セット保存時に賞品ごとの表示設定も引き継ぐ
+create or replace function kuji_save_set(pass text, sid uuid, p_name text, p_title text, p_sub text, p_prizes jsonb)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare e jsonb; i int := 0;
+begin
+  perform _kuji_need(pass);
+  if sid is null then
+    insert into kuji_sets(name, title, sub) values (p_name, p_title, p_sub) returning id into sid;
+  else
+    update kuji_sets set name = p_name, title = p_title, sub = p_sub where id = sid;
+    if not found then raise exception 'no set'; end if;
+    delete from kuji_prizes where set_id = sid;
+  end if;
+  for e in select * from jsonb_array_elements(coalesce(p_prizes, '[]'::jsonb)) loop
+    insert into kuji_prizes(set_id, idx, rank, name, color, stock, initial, show_stock)
+    values (sid, i, coalesce(e->>'rank',''), coalesce(e->>'name',''), coalesce(e->>'color','#5fe01c'),
+            greatest(0, coalesce((e->>'stock')::int, 0)), greatest(0, coalesce((e->>'initial')::int, 0)),
+            coalesce((e->>'show_stock')::boolean, false));
+    i := i + 1;
+  end loop;
+  return sid;
+end $$;

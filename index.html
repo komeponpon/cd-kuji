@@ -249,8 +249,13 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
         </div>
         <p class="lbl" style="margin:0 0 4px">お客さん（パスコード未入力の端末）への表示</p>
         <div id="dispBox">
-          <label class="chk"><input type="checkbox" id="cfgShowStock"> 残り本数を見せる</label>
+          <label class="chk"><input type="checkbox" id="cfgShowStock"> 全賞品の残り本数を見せる</label>
           <label class="chk"><input type="checkbox" id="cfgShowHist"> 履歴タブを見せる</label>
+        </div>
+        <div id="prizeDisp" class="editor">
+          <p class="lbl" style="margin:0 0 4px">残り本数を見せる賞品（使用中のセット）</p>
+          <p class="note" id="prizeDispNote" style="margin:0 0 6px"></p>
+          <div id="prizeDispList" style="max-height:260px;overflow-y:auto"></div>
         </div>
         <p class="lbl" style="margin:12px 0 4px">だれが抽選できるか</p>
         <div id="modeRadios">
@@ -406,7 +411,7 @@ const RemoteStore = {
       active: act, drawMode: st.data?.draw_mode || (st.data?.draw_requires_pass === false ? "open" : "staff"),
       showHistory: st.data?.show_history ?? true, showStock: st.data?.show_stock ?? true, maxDraw: st.data?.max_draw ?? 99, draws: dr.data || [],
       sets: sets.data.map(s => ({id:s.id, name:s.name, title:s.title, sub:s.sub,
-        prizes: prizes.data.filter(p => p.set_id === s.id).map(p => ({rank:p.rank,name:p.name,color:p.color,stock:p.stock,initial:p.initial}))}))
+        prizes: prizes.data.filter(p => p.set_id === s.id).map(p => ({rank:p.rank,name:p.name,color:p.color,stock:p.stock,initial:p.initial,id:p.id,show_stock:p.show_stock}))}))
     };
   },
   check(pass){ return this._rpc("kuji_check", {pass}); },
@@ -420,6 +425,7 @@ const RemoteStore = {
   changePass(np){ return this._rpc("kuji_change_pass", {pass:PASS, new_pass:np}); },
   setMaxDraw(m){ return this._rpc("kuji_set_max_draw", {pass:PASS, p_max:m}); },
   setDisplay(h, st){ return this._rpc("kuji_set_display", {pass:PASS, p_history:h, p_stock:st}); },
+  setPrizeDisplay(id, on){ return this._rpc("kuji_set_prize_display", {pass:PASS, p_id:id, p_show:on}); },
   setDrawMode(mode){ return this._rpc("kuji_set_draw_mode", {pass:PASS, mode}); },
   makeCodes(cnt, uses){ return this._rpc("kuji_make_codes", {pass:PASS, cnt, uses}); },
   listCodes(){ return this._rpc("kuji_list_codes", {pass:PASS}); },
@@ -442,7 +448,8 @@ function errMsg(e){
   if(/bad pass/.test(m)) return "パスコードが違います";
   if(/no active set/.test(m)) return "使用中のセットがありません（賞品・在庫で選んでください）";
   if(/short pass/.test(m)) return "パスコードは4文字以上にしてください";
-  if(/kuji_set_display|kuji_set_max_draw/.test(m)) return "データベースの更新（supabase_update.sql）がまだ実行されていません";
+  if(/kuji_set_display|kuji_set_max_draw|kuji_set_prize_display/.test(m)) return "データベースの更新（supabase_update.sql）がまだ実行されていません";
+  if(/no prize/.test(m)) return "賞品が更新されています。もう一度選んでください";
   if(/bad code/.test(m)) return "コードが見つかりません。入力を確かめてください";
   if(/used code/.test(m)) return "このコードは使用済みです";
   if(/kuji_draw|kuji_set_draw_mode|function .* does not exist|Could not find the function/i.test(m)) return "データベースの更新（supabase_update.sql）がまだ実行されていません";
@@ -479,8 +486,8 @@ function renderDraw(){
   if(n > t) n = Math.max(1, t);
   $("n").textContent = n;
   const showStock = D.showStock || unlocked || !Store.remote;
-  $("remain").innerHTML = prizesNow().map(p =>
-    `<div style="--c:${esc(p.color)};${showStock && p.stock<=0?"opacity:.4":""}"><span><b style="color:${esc(p.color)}">${esc(p.rank)}</b> ${esc(p.name)}</span>${showStock?`<b>${p.stock}</b>`:""}</div>`).join("");
+  $("remain").innerHTML = prizesNow().map(p => ({...p, vis: showStock || p.show_stock})).map(p =>
+    `<div style="--c:${esc(p.color)};${p.vis && p.stock<=0?"opacity:.4":""}"><span><b style="color:${esc(p.color)}">${esc(p.rank)}</b> ${esc(p.name)}</span>${p.vis?`<b style="white-space:nowrap;margin-left:8px">${showStock?"":"<small>残り </small>"}${p.stock}</b>`:""}</div>`).join("");
   $("total").textContent = !set ? "使用中のセットがありません"
     : !t ? (unlocked || !Store.remote ? "くじがなくなりました（賞品・在庫から補充してください）" : "くじは終了しました")
     : showStock ? `箱の中のくじ：残り ${t} 本${!D.showStock ? "（お客さんには非表示）" : ""}` : "";
@@ -629,6 +636,7 @@ function renderSetup(){
 }
 function renderSetList(){
   if($("adminBox").classList.contains("hidden")) return;
+  if(Store.remote) renderPrizeDisp();
   $("setList").innerHTML = D.sets.map(s => {
     const left = s.prizes.reduce((a,p)=>a+p.stock,0), all = s.prizes.reduce((a,p)=>a+p.initial,0), on = s.id === D.active;
     return `<div class="set ${on?"active":""}" data-id="${esc(s.id)}">
@@ -641,6 +649,19 @@ function renderSetList(){
     </div>`;
   }).join("") || "<p class='note'>セットがありません。「＋ 新しいセット」から作ってください。</p>";
 }
+// 賞品ごとの残り本数表示（「全賞品」がオフのときに使う）
+function renderPrizeDisp(){
+  const ps = prizesNow();
+  $("prizeDisp").classList.toggle("hidden", D.showStock || !ps.length);
+  const ready = ps.every(p => p.show_stock !== undefined);
+  $("prizeDispNote").textContent = ready ? "チェックした賞品だけ、お客さんの画面に残り本数が出ます。" : "データベースの更新（supabase_update.sql）を実行すると使えます。";
+  $("prizeDispList").innerHTML = ps.map(p =>
+    `<label class="chk"><input type="checkbox" data-pid="${esc(p.id)}" ${p.show_stock?"checked":""} ${ready?"":"disabled"}> <b>${esc(p.rank)}</b> ${esc(p.name)}（残り ${p.stock}）</label>`).join("");
+}
+$("prizeDispList").onchange = e => {
+  const id = Number(e.target.dataset.pid), on = e.target.checked;
+  act(() => Store.setPrizeDisplay(id, on), on ? "残り本数を表示します" : "残り本数を隠しました");
+};
 async function act(fn, okMsg){
   try{ await fn(); if(okMsg) toast(okMsg); }catch(e){ toast(errMsg(e)); }
   await reload();
@@ -675,7 +696,7 @@ function openEditor(id, preset){
 }
 function renderRows(prizes){
   $("prizeRows").innerHTML = prizes.map((p,i) => `
-    <tr>
+    <tr data-show="${p.show_stock?1:""}">
       <td><input type="color" value="${esc(p.color)}" data-k="color"></td>
       <td><input value="${esc(p.rank)}" data-k="rank" style="width:64px"></td>
       <td><input value="${esc(p.name)}" data-k="name" style="min-width:10em"></td>
@@ -688,7 +709,7 @@ function readRows(){
   return [...$("prizeRows").querySelectorAll("tr")].map(tr => {
     const g = k => tr.querySelector(`[data-k=${k}]`).value;
     return {rank:g("rank").trim(), name:g("name").trim(), color:g("color"),
-      stock:Math.max(0,parseInt(g("stock"))||0), initial:Math.max(0,parseInt(g("initial"))||0)};
+      stock:Math.max(0,parseInt(g("stock"))||0), initial:Math.max(0,parseInt(g("initial"))||0), show_stock:!!tr.dataset.show};
   });
 }
 $("prizeRows").onclick = e => {
