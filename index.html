@@ -220,7 +220,7 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
         <details class="bulk">
           <summary>まとめて追加（メモから貼り付け）</summary>
           <p class="note">1行に1つずつ賞品名を書いてください。同じランク・色・本数でまとめて追加します。</p>
-          <textarea id="bulkText" rows="6" placeholder="松本さんとのすけさん&#10;松本さんとあきとさん&#10;…"></textarea>
+          <textarea id="bulkText" rows="6" placeholder="賞品名その1&#10;賞品名その2&#10;…"></textarea>
           <div class="row">
             <input id="bulkRank" value="B賞" style="width:6em">
             <input id="bulkColor" type="color" value="#5fe01c">
@@ -338,18 +338,6 @@ const PREF = Object.assign({sound:true, oneByOne:true}, ls.get(PREF_KEY) || {});
 const savePref = () => ls.set(PREF_KEY, PREF);
 
 const DEFAULT_TITLE = "南一門 抽選くじ", DEFAULT_SUB = "";
-const B = n => ({rank:"B賞", name:n, color:"#5fe01c", stock:1, initial:1});
-const SEED_PRIZES = [
-  {rank:"S賞", name:"一門の集合チェキ", color:"#ffc400", stock:1, initial:1},
-  {rank:"A賞", name:"特服4人組", color:"#ff6fae", stock:1, initial:1},
-  {rank:"A賞", name:"メシハラ部チェキ", color:"#ff6fae", stock:1, initial:1},
-  {rank:"A賞", name:"初代一門", color:"#ff6fae", stock:1, initial:1},
-  ...["松本さんとのすけさん","松本さんとあきとさん","もちさんとそなさん","ゆきるーとあきとさん 初代不正組",
-      "しゅうとさんとのすけさん DD組","ボスと恩田さん","ボスの単体","とも77の単体(ハズレ)","かなぶーとこでやんさん",
-      "かなぶーとしゅんいちさん","たいがさんとあつやさん","あつやさんとそなさん","たいらさんとよねさん","たいらさんととも77",
-      "よねさんとかなぶー","しゅんいちさんとてるくん","松本さんとゆうきルー","ルーとたいらさん","のすけさんとしょうたさん",
-      "しょうたさんととも77","たいがさんとあきとさん","こでやんさんとはたにき","あつやさんとかなぶー","ボスとしゅんいちさん"].map(B)
-];
 
 /* ---------- データ層 ----------
    D = { sets:[{id,name,title,sub,prizes:[{rank,name,color,stock,initial}]}], active, drawLock, draws:[{at,items}] } */
@@ -364,7 +352,7 @@ const LocalStore = {
     let db = ls.get(KEY);
     if(!db || !db.sets){
       const id = "s" + Date.now();
-      db = {sets:[{id, name:"初期セット", title:DEFAULT_TITLE, sub:DEFAULT_SUB, prizes:structuredClone(SEED_PRIZES)}], active:id, draws:{}};
+      db = {sets:[{id, name:"初期セット", title:DEFAULT_TITLE, sub:DEFAULT_SUB, prizes:[]}], active:id, draws:{}};
       ls.set(KEY, db);
     }
     return db;

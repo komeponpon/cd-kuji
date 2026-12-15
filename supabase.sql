@@ -191,46 +191,8 @@ end $$;
 insert into kuji_admin(id, pass_hash) values (1, extensions.crypt('CHANGE-ME', extensions.gen_salt('bf')))
   on conflict (id) do nothing;
 
-do $$
-declare sid uuid;
-begin
-  if exists (select 1 from kuji_state where id = 1) then return; end if;
-  insert into kuji_sets(name, title, sub) values ('初期セット', '南一門 抽選くじ', '')
-    returning id into sid;
-  insert into kuji_prizes(set_id, idx, rank, name, color, stock, initial)
-  select sid, x.ord, x.rank, x.name, x.color, 1, 1
-  from (values
-    (0,'S賞','一門の集合チェキ','#ffc400'),
-    (1,'A賞','特服4人組','#ff6fae'),
-    (2,'A賞','メシハラ部チェキ','#ff6fae'),
-    (3,'A賞','初代一門','#ff6fae'),
-    (4,'B賞','松本さんとのすけさん','#5fe01c'),
-    (5,'B賞','松本さんとあきとさん','#5fe01c'),
-    (6,'B賞','もちさんとそなさん','#5fe01c'),
-    (7,'B賞','ゆきるーとあきとさん 初代不正組','#5fe01c'),
-    (8,'B賞','しゅうとさんとのすけさん DD組','#5fe01c'),
-    (9,'B賞','ボスと恩田さん','#5fe01c'),
-    (10,'B賞','ボスの単体','#5fe01c'),
-    (11,'B賞','とも77の単体(ハズレ)','#5fe01c'),
-    (12,'B賞','かなぶーとこでやんさん','#5fe01c'),
-    (13,'B賞','かなぶーとしゅんいちさん','#5fe01c'),
-    (14,'B賞','たいがさんとあつやさん','#5fe01c'),
-    (15,'B賞','あつやさんとそなさん','#5fe01c'),
-    (16,'B賞','たいらさんとよねさん','#5fe01c'),
-    (17,'B賞','たいらさんととも77','#5fe01c'),
-    (18,'B賞','よねさんとかなぶー','#5fe01c'),
-    (19,'B賞','しゅんいちさんとてるくん','#5fe01c'),
-    (20,'B賞','松本さんとゆうきルー','#5fe01c'),
-    (21,'B賞','ルーとたいらさん','#5fe01c'),
-    (22,'B賞','のすけさんとしょうたさん','#5fe01c'),
-    (23,'B賞','しょうたさんととも77','#5fe01c'),
-    (24,'B賞','たいがさんとあきとさん','#5fe01c'),
-    (25,'B賞','こでやんさんとはたにき','#5fe01c'),
-    (26,'B賞','あつやさんとかなぶー','#5fe01c'),
-    (27,'B賞','ボスとしゅんいちさん','#5fe01c')
-  ) as x(ord, rank, name, color);
-  insert into kuji_state(id, active_set, draw_requires_pass) values (1, sid, true);
-end $$;
+-- セットは空の状態で始まります（アプリの「賞品・在庫」から作成）
+insert into kuji_state(id, draw_requires_pass) values (1, true) on conflict (id) do nothing;
 
 -- ===== 以下、抽選モード追加分（supabase_update.sql と同じ内容） =====
 -- =====================================================================
