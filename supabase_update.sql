@@ -152,6 +152,7 @@ grant execute on function kuji_set_max_draw(text, int) to anon, authenticated;
 
 -- ---------- 賞品ごとの残り本数表示（全体の表示がオフでも、選んだ賞品だけ見せる） ----------
 alter table kuji_prizes add column if not exists show_stock boolean not null default false;
+alter table kuji_prizes add column if not exists cutin boolean not null default false;
 
 -- 表示だけを切り替える（在庫には触らない）
 create or replace function kuji_set_prize_display(pass text, p_id bigint, p_show boolean) returns void
@@ -177,11 +178,42 @@ begin
     delete from kuji_prizes where set_id = sid;
   end if;
   for e in select * from jsonb_array_elements(coalesce(p_prizes, '[]'::jsonb)) loop
-    insert into kuji_prizes(set_id, idx, rank, name, color, stock, initial, show_stock)
+    insert into kuji_prizes(set_id, idx, rank, name, color, stock, initial, show_stock, cutin)
     values (sid, i, coalesce(e->>'rank',''), coalesce(e->>'name',''), coalesce(e->>'color','#5fe01c'),
             greatest(0, coalesce((e->>'stock')::int, 0)), greatest(0, coalesce((e->>'initial')::int, 0)),
-            coalesce((e->>'show_stock')::boolean, false));
+            coalesce((e->>'show_stock')::boolean, false), coalesce((e->>'cutin')::boolean, false));
     i := i + 1;
   end loop;
   return sid;
 end $$;
+
+-- ---------- カットイン（選んだ賞で写真を出す） ----------
+alter table kuji_state add column if not exists cutin_ver bigint not null default 0;
+create table if not exists kuji_cutin (
+  id  int primary key default 1 check (id = 1),
+  img text
+);
+alter table kuji_cutin enable row level security;
+drop policy if exists r on kuji_cutin; create policy r on kuji_cutin for select using (true);
+
+-- 賞（ランク）単位でカットインのオン・オフ
+create or replace function kuji_set_rank_cutin(pass text, sid uuid, p_rank text, p_on boolean) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  update kuji_prizes set cutin = coalesce(p_on, false) where set_id = sid and rank = p_rank;
+  if not found then raise exception 'no prize'; end if;
+end $$;
+
+-- 写真の登録・差し替え（null で削除）
+create or replace function kuji_set_cutin_img(pass text, p_img text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _kuji_need(pass);
+  if p_img is not null and (length(p_img) > 1000000 or p_img !~ '^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$') then
+    raise exception 'bad image';
+  end if;
+  insert into kuji_cutin(id, img) values (1, p_img) on conflict (id) do update set img = excluded.img;
+  update kuji_state set cutin_ver = cutin_ver + 1 where id = 1;
+end $$;
+grant execute on function kuji_set_rank_cutin(text, uuid, text, boolean), kuji_set_cutin_img(text, text) to anon, authenticated;

@@ -165,6 +165,46 @@ h3{margin:18px 0 6px;font-size:15px}
 .codes tr.used{opacity:.45}
 .conn{font-size:11px;margin-top:4px;opacity:.6}
 .conn.err{color:#d0306a;opacity:1;font-weight:700}
+/* 演出：光・衝撃波・揺れ */
+.rays{position:absolute;left:50%;top:50%;width:220vmax;height:220vmax;margin:-110vmax 0 0 -110vmax;opacity:0;transition:opacity .5s;pointer-events:none;
+  background:repeating-conic-gradient(var(--rc,#fff) 0 6deg,transparent 6deg 15deg);-webkit-mask:radial-gradient(circle,#000 5%,transparent 55%);mask:radial-gradient(circle,#000 5%,transparent 55%);animation:spin 18s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#stage.charge .rays{opacity:.35}
+#stage.hit .rays{opacity:.8}
+#stage.charge::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 35%,#0a0030cc);animation:dim var(--dl,1s) ease-in both}
+@keyframes dim{from{opacity:0}}
+.orb.shake{animation:charge var(--dl,1s) ease-in forwards}
+@keyframes charge{to{transform:translate(-50%,-50%) scale(1.22)}}
+.ring{position:absolute;left:50%;top:50%;width:40vmin;height:40vmin;margin:-20vmin 0 0 -20vmin;border-radius:50%;border:2.4vmin solid var(--rc,#fff);opacity:0;pointer-events:none}
+#stage.hit .ring{animation:ring .8s ease-out}
+@keyframes ring{0%{opacity:1;transform:scale(.2)}100%{opacity:0;transform:scale(5)}}
+.quake{animation:quake .5s linear}
+@keyframes quake{0%,100%{translate:0 0}12%{translate:-14px 9px}25%{translate:12px -10px}38%{translate:-10px -7px}50%{translate:9px 7px}65%{translate:-6px 4px}80%{translate:4px -3px}}
+
+/* カットイン */
+#cutin{position:fixed;inset:0;z-index:65;overflow:hidden;background:#07001a;cursor:pointer;--bh:min(50vh,82vw);user-select:none;-webkit-user-select:none}
+#cutin .ci-rays{position:absolute;left:50%;top:50%;width:240vmax;height:240vmax;margin:-120vmax 0 0 -120vmax;opacity:.5;
+  background:repeating-conic-gradient(var(--c) 0 4deg,transparent 4deg 11deg);animation:spin 9s linear infinite}
+#cutin .ci-slash{position:absolute;left:-20%;right:-20%;top:50%;height:8px;margin-top:-4px;background:#fff;box-shadow:0 0 30px 10px #fff,0 0 80px 20px var(--c);transform:rotate(-7deg) scaleX(0);transform-origin:0 50%;animation:slash .3s ease-out forwards}
+@keyframes slash{to{transform:rotate(-7deg) scaleX(1)}}
+#cutin .ci-band{position:absolute;left:-15%;right:-15%;top:50%;height:var(--bh);margin-top:calc(var(--bh)/-2);transform:rotate(-7deg) scaleY(0);
+  background:repeating-linear-gradient(105deg,#ffffff00 0 40px,#ffffff30 40px 64px,#ffffff00 64px 120px),linear-gradient(90deg,var(--c),#fff3b0 50%,var(--c));background-size:240px 100%,100% 100%;
+  border-block:10px solid #ffd21f;box-shadow:0 0 0 5px #fff,0 0 70px var(--c);animation:band .28s .28s cubic-bezier(.2,1.6,.4,1) forwards,flow .5s linear infinite}
+@keyframes band{to{transform:rotate(-7deg) scaleY(1)}}
+@keyframes flow{to{background-position:-240px 0,0 0}}
+#cutin .ci-ph{position:absolute;left:50%;bottom:0;height:128%;transform:translateX(120vw);filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 16px var(--c));animation:phin 2s .45s cubic-bezier(.05,.9,.2,1) forwards}
+#cutin .ci-ph img{height:100%;display:block}
+#cutin .ci-ph.photo{height:100%;width:min(80vw,900px)}
+#cutin .ci-ph.photo img{width:100%;object-fit:cover;object-position:50% 25%}
+@keyframes phin{0%{transform:translateX(120vw)}22%{transform:translateX(-46%)}100%{transform:translateX(-56%)}}
+#cutin.zoom .ci-ph{animation:phzoom .9s cubic-bezier(.1,1.2,.3,1) forwards;transform-origin:50% 100%}
+@keyframes phzoom{0%{transform:translateX(-54%) scale(1)}100%{transform:translateX(-52%) scale(1.22)}}
+#cutin .ci-txt{position:absolute;left:0;right:0;bottom:9%;text-align:center;white-space:nowrap;font-weight:900;font-style:italic;line-height:1;letter-spacing:.02em;color:#ffe600;
+  -webkit-text-stroke:.14em #d4002a;paint-order:stroke;text-shadow:0 .07em 0 #5a0012,0 0 .4em #fff;animation:slam .3s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes slam{from{opacity:0;transform:scale(4) rotate(-14deg)}to{opacity:1;transform:scale(1) rotate(-7deg)}}
+#cutin .ci-skip{position:absolute;right:14px;top:14px;color:#fff;font-size:12px;opacity:.7}
+.ci-prev{height:110px;max-width:100%;border-radius:12px;background:linear-gradient(90deg,#ff5fa8,#ffd34d);display:block}
+@media (prefers-reduced-motion:reduce){.quake,.rays,#cutin .ci-rays{animation:none!important}#cutin .ci-band{animation:band .28s .28s forwards}}
 canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
 </style>
 </head>
@@ -264,6 +304,18 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
           <p class="note" id="prizeDispNote" style="margin:0 0 6px"></p>
           <div id="prizeDispList" style="max-height:260px;overflow-y:auto"></div>
         </div>
+        <div id="cutinBox" class="editor">
+          <p class="lbl" style="margin:0 0 4px">写真カットインを出す賞（使用中のセット）</p>
+          <p class="note" id="cutinNote" style="margin:0"></p>
+          <div id="cutinRanks" style="display:flex;flex-wrap:wrap;gap:0 18px"></div>
+          <img id="cutinPrev" class="ci-prev hidden" alt="カットイン写真" style="margin-top:10px">
+          <div class="row">
+            <input type="file" id="cutinFile" accept="image/*" class="hidden">
+            <button class="btn" id="cutinPick">写真を選ぶ</button>
+            <button class="btn pri" id="cutinTry">試しに見る</button>
+            <button class="btn warn" id="cutinDel">写真を削除</button>
+          </div>
+        </div>
         <p class="lbl" style="margin:12px 0 4px">だれが抽選できるか</p>
         <div id="modeRadios">
           <label class="chk"><input type="radio" name="dmode" value="staff"> 会場の端末のみ（パスコードを入れた iPad などで引く）</label>
@@ -306,6 +358,7 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
 <!-- くじステージ -->
 <div id="stage" class="hidden">
   <div class="sun"></div>
+  <div class="rays"></div><div class="ring"></div>
   <div class="orb" id="orb">
     <div id="shards"></div>
     <div class="gem"></div>
@@ -330,6 +383,8 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:70}
     <button class="big" style="margin-top:16px;font-size:18px" id="sumClose">とじる</button>
   </div>
 </div>
+
+<div id="cutin" class="hidden"></div>
 
 <canvas id="fx"></canvas>
 
@@ -362,6 +417,16 @@ const DEFAULT_TITLE = "南一門 抽選くじ", DEFAULT_SUB = "";
 let D = {sets:[], active:null, drawMode:"open", draws:[], showHistory:true, showStock:true, maxDraw:99};
 let PASS = ls.get(PASS_KEY) || "";
 let unlocked = false;
+const CUTIN = {ver:undefined, img:"", cut:false};   // cut = 背景が透明な切り抜き写真
+async function setCutin(src){
+  if(!/^data:image\/(png|jpeg|webp);base64,/.test(src)) src = "";
+  CUTIN.img = src; CUTIN.cut = false; if(!src) return;
+  try{
+    const im = new Image(); im.src = src; await im.decode();
+    const c = document.createElement("canvas"); c.width = c.height = 8;
+    const x = c.getContext("2d"); x.drawImage(im,0,0,8,8); CUTIN.cut = x.getImageData(0,0,1,1).data[3] < 128;
+  }catch(e){ CUTIN.img = ""; }
+}
 const active = () => D.sets.find(s => s.id === D.active) || null;
 
 const LocalStore = {
@@ -414,13 +479,24 @@ const RemoteStore = {
     const act = st.data?.active_set || null;
     const dr = act ? await this.sb.from("kuji_draws").select("at,items").eq("set_id",act).order("at",{ascending:false}).limit(300) : {data:[]};
     if(dr.error) throw new Error(dr.error.message);
+    this._loadCutin(st.data?.cutin_ver);
     D = {
       active: act, drawMode: st.data?.draw_mode || (st.data?.draw_requires_pass === false ? "open" : "staff"),
       showHistory: st.data?.show_history ?? true, showStock: st.data?.show_stock ?? true, maxDraw: st.data?.max_draw ?? 99, draws: dr.data || [],
       sets: sets.data.map(s => ({id:s.id, name:s.name, title:s.title, sub:s.sub,
-        prizes: prizes.data.filter(p => p.set_id === s.id).map(p => ({rank:p.rank,name:p.name,color:p.color,stock:p.stock,initial:p.initial,id:p.id,show_stock:p.show_stock}))}))
+        prizes: prizes.data.filter(p => p.set_id === s.id).map(p => ({rank:p.rank,name:p.name,color:p.color,stock:p.stock,initial:p.initial,id:p.id,show_stock:p.show_stock,cutin:p.cutin}))}))
     };
   },
+  // 写真は重いので、差し替えられたときだけ読み直す
+  async _loadCutin(ver){
+    if(ver === undefined || ver === CUTIN.ver) return;
+    const prev = CUTIN.ver; CUTIN.ver = ver;
+    const {data, error} = await this.sb.from("kuji_cutin").select("img").eq("id",1).maybeSingle();
+    if(error){ CUTIN.ver = prev; return; }
+    await setCutin(data?.img || ""); renderCutin();
+  },
+  setRankCutin(rank, on){ return this._rpc("kuji_set_rank_cutin", {pass:PASS, sid:D.active, p_rank:rank, p_on:on}); },
+  setCutinImg(img){ return this._rpc("kuji_set_cutin_img", {pass:PASS, p_img:img}); },
   check(pass){ return this._rpc("kuji_check", {pass}); },
   draw(n, code){ const a = {n, pass:PASS||null}; if(code) a.p_code = code; return this._rpc("kuji_draw", a); },
   codeInfo(code){ return this._rpc("kuji_code_info", {p_code:code}); },
@@ -455,7 +531,8 @@ function errMsg(e){
   if(/bad pass/.test(m)) return "パスコードが違います";
   if(/no active set/.test(m)) return "使用中のセットがありません（賞品・在庫で選んでください）";
   if(/short pass/.test(m)) return "パスコードは4文字以上にしてください";
-  if(/kuji_set_display|kuji_set_max_draw|kuji_set_prize_display/.test(m)) return "データベースの更新（supabase_update.sql）がまだ実行されていません";
+  if(/kuji_set_display|kuji_set_max_draw|kuji_set_prize_display|kuji_set_rank_cutin|kuji_set_cutin_img/.test(m)) return "データベースの更新（supabase_update.sql）がまだ実行されていません";
+  if(/bad image/.test(m)) return "この写真は使えません（別の写真を試してください）";
   if(/no prize/.test(m)) return "賞品が更新されています。もう一度選んでください";
   if(/bad code/.test(m)) return "コードが見つかりません。入力を確かめてください";
   if(/used code/.test(m)) return "このコードは使用済みです";
@@ -573,7 +650,12 @@ $("go").onclick = async () => {
   await reload();
   if(!got || !got.length) return toast("くじがありません");
   results = got.map(r => ({...r, tier:tierOf(r.rank)}));
-  if(!PREF.oneByOne){ showSummary(); fxFor(Math.max(...results.map(r=>r.tier))); return; }
+  if(!PREF.oneByOne){
+    const hot = results.filter(hasCutin).sort((a,b) => b.tier - a.tier)[0];
+    if(hot) await playCutin(hot);
+    showSummary(); fxFor(Math.max(...results.map(r=>r.tier)));
+    return;
+  }
   queue = results; idx = 0; showTicket();
   $("stage").classList.remove("hidden");
 };
@@ -593,7 +675,8 @@ function showTicket(){
   phase = "ready";
   const r = queue[idx], tier = r.tier||0;
   $("shards").innerHTML = "";
-  const orb = $("orb"); orb.classList.remove("burst","shake");
+  const orb = $("orb"); orb.classList.remove("burst","shake"); $("stage").classList.remove("charge","hit");
+  $("stage").style.setProperty("--rc", tier >= 3 ? "#ffd21f" : r.color);
   orb.style.setProperty("--s1", (SHARD_COLORS[tier]||SHARD_COLORS[0])[0]);
   orb.style.setProperty("--s2", (SHARD_COLORS[tier]||SHARD_COLORS[0])[1]);
   const card = $("card"); card.style.setProperty("--c", r.color); card.classList.toggle("rainbow", tier >= 3);
@@ -604,21 +687,57 @@ function showTicket(){
   $("left").textContent = `あと${queue.length - idx}回`;
   $("openAll").style.display = queue.length - idx > 1 ? "" : "none";
 }
-function reveal(){
+function restart(el, cls){ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function reveal(){
   phase = "busy";
-  const r = queue[idx], tier = r.tier||0, orb = $("orb");
-  $("hint").style.display = "none";
-  const delay = tier >= 2 ? 1100 : tier === 1 ? 600 : 250;
-  fitTicket(); buildShards(tier); orb.classList.add("shake"); beep("drum", delay);
-  setTimeout(() => {
-    orb.classList.remove("shake"); orb.classList.add("burst");
-    const f = $("flash"); f.classList.remove("on"); void f.offsetWidth; f.classList.add("on");
-    beep(tier >= 2 ? "fanfare" : "pop");
-    fxFor(tier);
-    $("left").textContent = `あと${queue.length - idx - 1}回`;
-    $("banner").classList.add("on");
-    setTimeout(() => phase = "shown", 700);
-  }, delay);
+  const r = queue[idx], tier = r.tier||0, orb = $("orb"), stage = $("stage"), hot = hasCutin(r);
+  $("hint").style.display = "none"; $("openAll").style.display = "none";
+  const delay = hot ? 1300 : [450,800,1500,1900][tier];   // タメ
+  stage.style.setProperty("--dl", delay + "ms");
+  fitTicket(); buildShards(tier); orb.classList.add("shake"); stage.classList.add("charge");
+  beep("charge", delay);
+  await wait(delay);
+  if(hot) await playCutin(r);
+  orb.classList.remove("shake"); orb.classList.add("burst");
+  stage.classList.remove("charge"); restart(stage, "hit"); restart($("flash"), "on");
+  if(tier >= 1 || hot) restart(orb, "quake");
+  beep("impact"); beep(tier >= 2 || hot ? "fanfare" : "pop");
+  const big = hot ? Math.max(2, tier) : tier;
+  fxFor(big); if(big >= 2){ setTimeout(() => fxFor(2), 450); setTimeout(() => fxFor(1), 1000); }
+  $("left").textContent = `あと${queue.length - idx - 1}回`;
+  $("openAll").style.display = queue.length - idx > 1 ? "" : "none";
+  $("banner").classList.add("on");
+  await wait(700); phase = "shown";
+}
+
+/* ---------- 写真カットイン ---------- */
+const hasCutin = r => prizesNow().some(p => p.rank === r.rank && p.cutin);
+// タップでスキップできる。終わったら resolve
+function playCutin(r){
+  return new Promise(done => {
+    const el = $("cutin"), timers = []; let over = false;
+    const at = (ms, f) => timers.push(setTimeout(f, ms));
+    const text = (t, max) => {
+      el.querySelector(".ci-txt")?.remove();
+      const d = document.createElement("div"); d.className = "ci-txt"; d.textContent = t;
+      d.style.fontSize = Math.min(innerHeight * max, innerWidth * .84 / Math.max(2, [...t].length * .95)) + "px"; el.append(d);
+      restart(el, "quake"); beep("impact"); try{ navigator.vibrate?.(60); }catch(e){}
+    };
+    const end = () => {
+      if(over) return; over = true; timers.forEach(clearTimeout);
+      el.classList.add("hidden"); el.classList.remove("zoom","quake"); el.innerHTML = ""; el.onclick = null; done();
+    };
+    el.style.setProperty("--c", /^#[0-9a-f]{3,8}$/i.test(r.color) ? r.color : "#ff3d8b");
+    el.innerHTML = `<div class="ci-rays"></div><div class="ci-slash"></div><div class="ci-band">${CUTIN.img ? `<div class="ci-ph ${CUTIN.cut?"":"photo"}"><img alt=""></div>` : ""}</div><div class="ci-skip">タップでスキップ</div>`;
+    if(CUTIN.img) el.querySelector("img").src = CUTIN.img;
+    el.classList.remove("hidden","zoom"); beep("kyuin");
+    at(300, () => beep("impact"));
+    at(850, () => text("激アツ!!", .2));
+    at(1900, () => { el.classList.add("zoom"); text(r.rank + "!!", .28); beep("fanfare"); fxFor(2); });
+    at(3100, end);
+    setTimeout(() => { if(!over) el.onclick = end; }, 300);
+  });
 }
 $("stage").onclick = e => {
   if(e.target.id === "openAll") return;
@@ -655,7 +774,7 @@ function renderSetup(){
 }
 function renderSetList(){
   if($("adminBox").classList.contains("hidden")) return;
-  if(Store.remote) renderPrizeDisp();
+  if(Store.remote){ renderPrizeDisp(); renderCutin(); }
   $("setList").innerHTML = D.sets.map(s => {
     const left = s.prizes.reduce((a,p)=>a+p.stock,0), all = s.prizes.reduce((a,p)=>a+p.initial,0), on = s.id === D.active;
     return `<div class="set ${on?"active":""}" data-id="${esc(s.id)}">
@@ -676,6 +795,49 @@ function renderPrizeDisp(){
   $("prizeDispNote").textContent = ready ? "チェックした賞品だけ、お客さんの画面に残り本数が出ます。" : "データベースの更新（supabase_update.sql）を実行すると使えます。";
   $("prizeDispList").innerHTML = ps.map(p =>
     `<label class="chk"><input type="checkbox" data-pid="${esc(p.id)}" ${p.show_stock?"checked":""} ${ready?"":"disabled"}> <b>${esc(p.rank)}</b> ${esc(p.name)}（残り ${p.stock}）</label>`).join("");
+}
+function renderCutin(){
+  const ps = prizesNow(), ready = ps.every(p => p.cutin !== undefined);
+  $("cutinNote").textContent = !ps.length ? "使用中のセットに賞品がありません。" : ready ? "チェックした賞が当たると、カットインが入ります。写真はURLを知っている人なら見られる場所に保存されます。" : "データベースの更新を実行すると使えます。";
+  $("cutinRanks").innerHTML = [...new Set(ps.map(p => p.rank))].map(k =>
+    `<label class="chk"><input type="checkbox" data-rank="${esc(k)}" ${ps.some(p => p.rank === k && p.cutin)?"checked":""} ${ready?"":"disabled"}> <b>${esc(k)}</b></label>`).join("");
+  $("cutinPrev").classList.toggle("hidden", !CUTIN.img);
+  if(CUTIN.img && $("cutinPrev").src !== CUTIN.img) $("cutinPrev").src = CUTIN.img;
+  $("cutinDel").classList.toggle("hidden", !CUTIN.img);
+  $("cutinPick").disabled = !ready;
+}
+$("cutinRanks").onchange = e => {
+  const k = e.target.dataset.rank, on = e.target.checked;
+  act(() => Store.setRankCutin(k, on), `${k}のカットインを${on ? "オン" : "オフ"}にしました`);
+};
+$("cutinTry").onclick = () => {
+  ensureAudio();
+  const p = prizesNow().find(p => p.cutin) || prizesNow()[0];
+  playCutin({rank: p?.rank || "A賞", color: p?.color || "#ff3d8b"});
+};
+$("cutinPick").onclick = () => $("cutinFile").click();
+$("cutinDel").onclick = () => { if(confirm("カットインの写真を削除します。よろしいですか？")) act(() => Store.setCutinImg(null), "写真を削除しました"); };
+$("cutinFile").onchange = async () => {
+  const f = $("cutinFile").files[0]; $("cutinFile").value = ""; if(!f) return;
+  try{ const data = await shrinkImage(f); await act(() => Store.setCutinImg(data), "写真を登録しました"); }
+  catch(e){ toast("この写真は読み込めませんでした"); }
+};
+// 長辺900pxまで縮小。切り抜き(透明)は保ち、重すぎるときはさらに小さくする
+async function shrinkImage(file){
+  const url = URL.createObjectURL(file);
+  try{
+    const im = new Image(); im.src = url; await im.decode();
+    for(let max = 900; max >= 300; max -= 150){
+      const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      const x = c.getContext("2d"); x.drawImage(im, 0, 0, c.width, c.height);
+      const clear = x.getImageData(0,0,1,1).data[3] < 128;
+      let out = c.toDataURL("image/webp", .85);
+      if(!out.startsWith("data:image/webp")) out = clear ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", .85);
+      if(out.length < 900000) return out;
+    }
+    throw new Error("too big");
+  }finally{ URL.revokeObjectURL(url); }
 }
 $("prizeDispList").onchange = e => {
   const id = Number(e.target.dataset.pid), on = e.target.checked;
@@ -715,7 +877,7 @@ function openEditor(id, preset){
 }
 function renderRows(prizes){
   $("prizeRows").innerHTML = prizes.map((p,i) => `
-    <tr data-show="${p.show_stock?1:""}">
+    <tr data-show="${p.show_stock?1:""}" data-cutin="${p.cutin?1:""}">
       <td><input type="color" value="${esc(p.color)}" data-k="color"></td>
       <td><input value="${esc(p.rank)}" data-k="rank" style="width:64px"></td>
       <td><input value="${esc(p.name)}" data-k="name" style="min-width:10em"></td>
@@ -728,7 +890,7 @@ function readRows(){
   return [...$("prizeRows").querySelectorAll("tr")].map(tr => {
     const g = k => tr.querySelector(`[data-k=${k}]`).value;
     return {rank:g("rank").trim(), name:g("name").trim(), color:g("color"),
-      stock:Math.max(0,parseInt(g("stock"))||0), initial:Math.max(0,parseInt(g("initial"))||0), show_stock:!!tr.dataset.show};
+      stock:Math.max(0,parseInt(g("stock"))||0), initial:Math.max(0,parseInt(g("initial"))||0), show_stock:!!tr.dataset.show, cutin:!!tr.dataset.cutin};
   });
 }
 $("prizeRows").onclick = e => {
@@ -843,16 +1005,16 @@ const cv = $("fx"), cx = cv.getContext("2d"); let parts = [], raf = 0;
 function resize(){ cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; cx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
 addEventListener("resize", resize); resize();
 function fxFor(tier){
-  const count = [25,60,140,260][tier] || 25;
+  const count = [40,110,220,360][tier] || 40;
   const cols = ["#ff5fa8","#9b6bff","#5fd8c4","#ffd34d","#ffffff","#3fb8ff"];
   for(let i=0;i<count;i++){
     const fromTop = tier >= 2 && i % 2;
     parts.push({
       x: fromTop ? Math.random()*innerWidth : innerWidth/2,
       y: fromTop ? -20 : innerHeight/2,
-      vx: fromTop ? (Math.random()-.5)*2 : (Math.random()-.5)*14,
-      vy: fromTop ? Math.random()*3+2 : -Math.random()*14-3,
-      r: Math.random()*6+4, a: Math.random()*6, va:(Math.random()-.5)*.3,
+      vx: fromTop ? (Math.random()-.5)*2 : (Math.random()-.5)*22,
+      vy: fromTop ? Math.random()*3+2 : -Math.random()*18-3,
+      r: Math.random()*8+5, a: Math.random()*6, va:(Math.random()-.5)*.3,
       c: cols[i % cols.length], life: 220, star: tier >= 3 && i % 3 === 0
     });
   }
@@ -886,6 +1048,20 @@ function beep(kind, ms){
   if(!PREF.sound) return; ensureAudio(); if(!AC) return;
   if(kind === "pop"){ tone(880,0,.12); tone(1320,.08,.18); }
   if(kind === "drum"){ const steps = Math.floor(ms/60); for(let i=0;i<steps;i++) tone(110+Math.random()*30, i*.06, .05, "square", .08); }
+  const now = AC.currentTime;
+  const sweep = (a, b, d, type, v) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.connect(g); g.connect(AC.destination);
+    o.frequency.setValueAtTime(a, now); o.frequency.exponentialRampToValueAtTime(b, now + d); g.gain.setValueAtTime(v, now); g.gain.exponentialRampToValueAtTime(.001, now + d + .05); o.start(now); o.stop(now + d + .08); };
+  if(kind === "charge"){   // だんだん速く・高くなるドラム
+    sweep(90, 700, ms/1000, "sawtooth", .05);
+    for(let t = 0, gap = .13; t < ms/1000; t += gap, gap = Math.max(.04, gap * .93)) tone(95 + 90*t*1000/ms, t, .07, "square", .09);
+  }
+  if(kind === "impact"){
+    sweep(190, 32, .45, "sine", .5);
+    const len = AC.sampleRate * .25 | 0, b = AC.createBuffer(1, len, AC.sampleRate), ch = b.getChannelData(0);
+    for(let i = 0; i < len; i++) ch[i] = (Math.random()*2-1) * (1 - i/len) ** 3;
+    const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = .22; s.connect(g); g.connect(AC.destination); s.start();
+  }
+  if(kind === "kyuin"){ sweep(500, 3200, .28, "sawtooth", .1); [1568,2093,2637,3136].forEach((f,i) => tone(f, .26+i*.05, .35, "triangle", .12)); }
   if(kind === "fanfare"){ [523,659,784,1047].forEach((f,i) => tone(f, i*.11, .25, "sawtooth", .1)); tone(1047,.44,.6,"triangle",.15); }
 }
 
